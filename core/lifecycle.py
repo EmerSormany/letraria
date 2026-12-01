@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -27,7 +28,7 @@ def arm_watchdog(delay_sec: float = 0.2) -> None:
         f"kill -9 {pid} >/dev/null 2>&1; "
         "pkill -9 -f 'python3 .*main.py' >/dev/null 2>&1 || true"
     )
-    try:
+    with contextlib.suppress(OSError):
         subprocess.Popen(
             ["sh", "-c", script],
             start_new_session=True,
@@ -36,8 +37,6 @@ def arm_watchdog(delay_sec: float = 0.2) -> None:
             stderr=subprocess.DEVNULL,
             close_fds=True,
         )
-    except Exception:
-        pass
 
 
 def force_kill(code: int = 0) -> None:
@@ -46,10 +45,8 @@ def force_kill(code: int = 0) -> None:
         return
     arm_watchdog(0.15)
     if os.name == "posix":
-        try:
+        with contextlib.suppress(OSError):
             os.kill(os.getpid(), signal.SIGKILL)
-        except Exception:
-            pass
     os._exit(code)
 
 
@@ -61,7 +58,5 @@ def install_crash_exit() -> None:
         force_kill(0)
 
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        try:
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
             signal.signal(sig, _boom)
-        except Exception:
-            pass

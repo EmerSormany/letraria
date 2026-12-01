@@ -7,7 +7,16 @@ import pygame
 from config import GAME_SUBTITLE, HEIGHT, WIDTH
 from data.worlds import DIFFICULTIES, DIFFICULTY_LABEL, DIFFICULTY_NOTE
 from graphics.art import Backdrop
-from graphics.look import GOLD, INK, WHITE, draw_button, draw_wifi, overlay, round_box, text
+from graphics.look import (
+    GOLD,
+    INK,
+    WHITE,
+    draw_button,
+    draw_wifi,
+    overlay,
+    round_box,
+    text,
+)
 from scenes.story_scene import out_cubic
 from ui.widgets import Menu
 

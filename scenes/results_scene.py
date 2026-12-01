@@ -9,7 +9,7 @@ import pygame
 from data import speech as S
 from data.worlds import WORLDS
 from graphics.art import Backdrop
-from graphics.look import GOLD, INK, WHITE, draw_button, draw_hero, round_box, text
+from graphics.look import GOLD, WHITE, draw_button, draw_hero, round_box, text
 
 
 def draw_star(surface, x, y, color, outer=28, inner=12):

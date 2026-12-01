@@ -6,11 +6,20 @@ import math
 
 import pygame
 
-from config import HEIGHT, WIDTH
 from data import speech as S
 from data.worlds import SLOTS, WORLD_COUNT, WORLDS, phase_id, phase_info
 from graphics.art import Backdrop, draw_papaletras
-from graphics.look import GOLD, INK, WHITE, draw_hero, draw_map_node, draw_wifi, mix, round_box, text
+from graphics.look import (
+    GOLD,
+    INK,
+    WHITE,
+    draw_hero,
+    draw_map_node,
+    draw_wifi,
+    mix,
+    round_box,
+    text,
+)
 
 NODES = [
     (150, 560), (320, 488), (500, 560), (680, 488), (860, 560),

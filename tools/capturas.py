@@ -16,10 +16,10 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ.setdefault("LETRARIA_DATA_DIR", tempfile.mkdtemp(prefix="letraria_shots_"))
 
-import pygame  # noqa: E402
+import pygame
 
-from core.app import GameApp  # noqa: E402
-from core.input_manager import InputState  # noqa: E402
+from core.app import GameApp
+from core.input_manager import InputState
 
 
 def run(app, seconds: float, dt: float = 1 / 30) -> None:

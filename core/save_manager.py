@@ -13,7 +13,8 @@ from pathlib import Path
 
 from config import ORG_NAME, SCHEMA_VERSION
 from core.adaptive_engine import normalize_difficulty
-from data.worlds import SLOTS, STAR_GOAL, WORLD_COUNT, phase_id as make_phase_id, split_phase
+from data.worlds import SLOTS, STAR_GOAL, WORLD_COUNT, split_phase
+from data.worlds import phase_id as make_phase_id
 
 STORY_DEFAULT = {"seen_prologue": False, "cleared": [], "transitions_seen": [], "arrivals_seen": [], "ending_seen": False}
 

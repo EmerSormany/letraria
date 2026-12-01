@@ -13,7 +13,13 @@ import threading
 import pygame
 
 from config import GAME_SUBTITLE, HEIGHT, WIDTH, is_constrained
-from core.voice import catalog_lines, missing_lines, preload_catalog, priority_lines, voice_root
+from core.voice import (
+    catalog_lines,
+    missing_lines,
+    preload_catalog,
+    priority_lines,
+    voice_root,
+)
 from graphics.art import fallback
 from graphics.look import GOLD, INK, WHITE, mix, text
 from scenes.story_scene import out_back, out_cubic

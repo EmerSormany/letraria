@@ -8,7 +8,14 @@ import random
 
 import pygame
 
-from config import HEIGHT, WIDTH, WINDOW_TITLE, active_palette, is_constrained, target_fps
+from config import (
+    HEIGHT,
+    WIDTH,
+    WINDOW_TITLE,
+    active_palette,
+    is_constrained,
+    target_fps,
+)
 from core.adaptive_engine import AdaptiveEngine, normalize_difficulty
 from core.audio_engine import AudioEngine
 from core.diagnostics import memory_mb, platform_summary

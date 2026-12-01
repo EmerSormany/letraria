@@ -50,3 +50,39 @@ O progresso fica em SQLite, em `%LOCALAPPDATA%\letraria` no Windows e em `~/.loc
 10. Portal do Leitor — frases e revisão conforme o desempenho.
 
 A instalação na TV Box (SSH/SCP para `unboxing@192.168.0.110`) está em `docs/INSTALL_ARMBIAN.md`. A arquitetura está em `docs/ARCHITECTURE.md`.
+
+## Testes headless (pytest)
+
+A suíte automatizada roda de forma 100% headless (`SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy` e `LETRARIA_OFFLINE=1` configurados automaticamente em `tests/conftest.py`), sem precisar de janela gráfica, dispositivo de áudio ou acesso à internet.
+
+### Como acionar os testes
+
+Com as dependências instaladas (`pip install -r requirements.txt` ou `pip install -e ".[test]"`):
+
+```bash
+# Executar toda a suíte headless
+pytest -v
+
+# Ou usando o Python do ambiente virtual
+python -m pytest -v
+
+# Executar por categoria (marcador ou pasta)
+pytest -m smoke -v        # ou: pytest tests/smoke
+pytest -m unit -v         # ou: pytest tests/unit
+pytest -m integration -v  # ou: pytest tests/integration
+pytest -m assets -v       # ou: pytest tests/assets
+```
+
+### O que cada módulo de teste valida
+
+1. **Smoke tests (`tests/smoke/` — marcador `smoke`)**
+   Verifica rapidamente a sanidade do ambiente headless: importação de todos os módulos críticos, configuração dos drivers dummy do SDL, inicialização do `GameApp` com renderização básica das cenas principais (`boot`, `title`, `map`, `progress`, `settings` e `phase`), resiliência a falha no mixer de áudio, funcionamento da entrada sem joystick físico e inicialização não bloqueante do monitor de rede (`NetworkWatch`).
+
+2. **Testes Unitários — Lógica Pura (`tests/unit/` — marcador `unit`)**
+   Testa regras puras de negócio e cálculos isolados: motor adaptativo (`AdaptiveEngine`, níveis de apoio, dificuldade, `mastery` e `snapshot`/`restore`), estrutura dos 5 mundos e 50 fases, gerador de desafios (`WorldGenerator`, determinismo por semente e variação de rodadas), regras fonéticas e segmentação de falas (`data/speech.py`), mapeamento de teclado/mouse/controle USB (`InputManager`), física dos cinco mundos (`HeroMotion`), paletas/modo conforto/TV Box (`config.py`), widgets (`Menu`, `CardPicker`) e unicidade/separação espectral da síntese musical (`compose_track`).
+
+3. **Testes de Integração e Simulação — Headless Server/Client (`tests/integration/` — marcador `integration`)**
+   Simula execuções completas de ponta a ponta sem interface física: fluxo do cliente de jogo (`GameApp` com menus, prólogo com escolhas, dicas e estrelas por dificuldade, desbloqueio e transição entre mundos, encerramento no mundo 5, pausa, comandos globais e conclusão com renderização das 50 fases); persistência local em SQLite (`SaveManager`, perfis isolados, exportação anonimizada em JSON/CSV e backup/recuperação de banco corrompido ou com schema futuro); e simulação cliente/servidor via socket TCP loopback local (`probe_online` e `NetworkWatch`), além do ciclo headless do `AudioEngine` e invalidação do cache de voz (`core.voice`).
+
+4. **Validação de Assets e Integridade de Dados (`tests/assets/` — marcador `assets`)**
+   Confere a integridade dos bancos pedagógicos e dos arquivos de mídia do projeto: validação de palavras, frases, sílabas, rimas e geometria dos traçados (`validate_content`, `LETTER_PATHS`, `DOT_PATH`), consistência dos JSONs em `content/` (`activity_rules.json`, `word_bank.json`, `world_01.json` e `story.json`), existência e carregamento headless das fotos de palavras (`assets/icons/`), desenho dos ícones vetoriais de reserva, existência e carregamento das artes de fases, mapas, história e personagens (`assets/art/`), trilhas MP3 (`assets/music/`) e completude/selo do catálogo offline de vozes (`voice/` e `voz.txt`).
