@@ -1,0 +1,61 @@
+# Scripts locais de execução/instalação
+run.bat
+instalar.bat
+run.sh
+
+# Python — ambientes virtuais
+.venv/
+venv/
+env/
+ENV/
+
+# Python — cache, bytecode, build e testes
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Variáveis de ambiente, saves locais e logs
+.env
+.env.*
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# IDEs e editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+.project
+.pydevproject
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+.Trash-*

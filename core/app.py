@@ -1,0 +1,389 @@
+"""Aplicação, loop e troca de cenas do Letraria."""
+
+from __future__ import annotations
+
+import logging
+import os
+import random
+
+import pygame
+
+from config import HEIGHT, WIDTH, WINDOW_TITLE, active_palette, is_constrained, target_fps
+from core.adaptive_engine import AdaptiveEngine, normalize_difficulty
+from core.audio_engine import AudioEngine
+from core.diagnostics import memory_mb, platform_summary
+from core.input_manager import InputManager, InputState
+from core.lifecycle import force_kill, install_crash_exit
+from core.network import NetworkWatch
+from core.save_manager import SaveManager
+from core.voice import load_story
+from data.worlds import WORLD_COUNT, phase_info, split_phase
+from graphics.kit import FontBook, panel
+from graphics.scenery import Scenery
+
+log = logging.getLogger("letraria")
+
+
+class GameApp:
+    def __init__(self):
+        os.environ.setdefault("SDL_VIDEO_CENTERED", "1")
+        try:
+            pygame.mixer.pre_init(22050, -16, 2, 2048 if is_constrained() else 1024)
+        except pygame.error:
+            pass
+        if is_constrained():
+            import gc
+            gc.set_threshold(2000, 25, 25)
+        pygame.init()
+        pygame.joystick.init()
+        self.save = SaveManager()
+        self.settings = self.save.global_settings()
+        if os.environ.get("SDL_VIDEODRIVER") != "dummy":
+            self.settings["fullscreen"] = True
+        self.screen = None
+        self.apply_display()
+        pygame.display.set_caption(WINDOW_TITLE)
+        self.clock = pygame.time.Clock()
+        self._target_fps = target_fps()
+        self._fade_sheet = None
+        self.fonts = FontBook()
+        self.audio = AudioEngine()
+        self.audio.initialize()
+        self.network = NetworkWatch()
+        self.apply_settings()
+        self.scenery = Scenery()
+        self.input = InputManager()
+        self.input_state = InputState()
+        self.adaptive = AdaptiveEngine(self.settings.get("difficulty", "facil"))
+        self.story = load_story()
+        self.profile = None
+        self.tick = 0.0
+        self.running = True
+        self.research = False
+        self.fade = 255
+        self.last_result = None
+        self.active_seed = 0
+        self.fixed_seed = os.environ.get("LETRARIA_SEED")
+        self.platform_info = platform_summary()
+        self.welcomed = False
+        self.refresh_palette()
+        self.scene_name = ""
+        self.scene = None
+        self.goto("boot")
+
+    # ------------------------------------------------------------ ajustes
+    def refresh_palette(self):
+        self.palette = active_palette(self.settings.get("theme", "natureza"), self.settings.get("comfort", False))
+        if self.settings.get("high_contrast"):
+            self.palette["ink"] = (10, 10, 10)
+            self.palette["cream"] = (255, 255, 255)
+            self.palette["panel"] = (255, 255, 255)
+            self.palette["focus"] = (0, 70, 140)
+            self.palette["gold"] = (255, 196, 0)
+
+    def apply_display(self):
+        flags = pygame.SCALED
+        if os.environ.get("SDL_VIDEODRIVER") == "dummy":
+            self.screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
+            return
+        if self.settings.get("fullscreen", True):
+            flags |= pygame.FULLSCREEN
+        else:
+            flags |= pygame.RESIZABLE
+            if hasattr(pygame, "WINDOWMAXIMIZED"):
+                flags |= pygame.WINDOWMAXIMIZED
+        self.screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
+
+    def apply_settings(self):
+        self.audio.apply_settings(
+            self.settings.get("music", 0.55),
+            self.settings.get("sfx", 0.8),
+            self.settings.get("voice", 1.0),
+            self.settings.get("narration", True),
+        )
+        self.refresh_palette()
+
+    def persist_settings(self):
+        if self.profile:
+            self.save.save_settings(self.profile["id"], self.settings)
+        else:
+            self.save.save_global_settings(self.settings)
+
+    @property
+    def difficulty(self) -> str:
+        return normalize_difficulty(self.settings.get("difficulty"))
+
+    def set_difficulty(self, value: str) -> None:
+        self.settings["difficulty"] = normalize_difficulty(value)
+        self.adaptive.set_mode(self.settings["difficulty"])
+        self.persist_settings()
+        self.save_adaptive()
+
+    def seed_for(self, phase_id: int) -> int:
+        if self.fixed_seed is not None:
+            return int(self.fixed_seed) + phase_id * 97
+        return random.SystemRandom().randrange(1, 1_000_000_000)
+
+    # ------------------------------------------------------------ perfil
+    def start_profile(self, profile: dict):
+        self.profile = profile
+        self.settings = dict(profile["settings"])
+        self.apply_settings()
+        self.adaptive = AdaptiveEngine(self.settings.get("difficulty", "facil"))
+        stored = profile.get("adaptive") or {}
+        stored_skills = stored.get("skills") or {}
+        for skill, row in profile.get("skills", {}).items():
+            stored_skills.setdefault(skill, {
+                "correct": int(row["correct"]),
+                "wrong": int(row["wrong"]),
+                "hints": int(row["hints"]),
+                "time": 0.0,
+            })
+        stored["skills"] = stored_skills
+        self.adaptive.restore(stored)
+        self.scenery.clear()
+
+    def new_profile(self, difficulty: str) -> dict:
+        self.settings["difficulty"] = normalize_difficulty(difficulty)
+        self.save.save_global_settings(self.settings)
+        profile = self.save.create_profile("Jogador")
+        self.start_profile(profile)
+        return profile
+
+    def reload_profile(self):
+        if not self.profile:
+            return
+        snapshot = self.adaptive.snapshot()
+        self.profile = self.save.profile(self.profile["id"])
+        self.adaptive.restore(snapshot)
+
+    def save_adaptive(self):
+        if self.profile:
+            self.save.save_adaptive(self.profile["id"], self.adaptive.snapshot())
+
+    def story_state(self) -> dict:
+        return self.profile["story"] if self.profile else {}
+
+    def mark_story(self, key: str, value=True) -> None:
+        if not self.profile:
+            return
+        state = self.profile["story"]
+        if isinstance(state.get(key), list):
+            if value not in state[key]:
+                state[key].append(value)
+        else:
+            state[key] = value
+        self.save.save_story(self.profile["id"], state)
+
+    # ------------------------------------------------------------ voz
+    def speak(self, text: str, who: str | None = None):
+        if self.settings.get("narration", True):
+            self.audio.speak(text, who)
+
+    def ui_line(self, key: str) -> str:
+        return self.story.get("ui", {}).get(key, "")
+
+    # ------------------------------------------------------------ comandos globais
+    def toggle_fullscreen(self):
+        self.settings["fullscreen"] = not self.settings.get("fullscreen", False)
+        self.apply_display()
+        if self.profile:
+            self.save.save_settings(self.profile["id"], self.settings)
+
+    def toggle_comfort(self):
+        self.settings["comfort"] = not self.settings.get("comfort", False)
+        if self.settings["comfort"]:
+            self.settings["reduce_motion"] = True
+        self.refresh_palette()
+        self.scenery.clear()
+        self.audio.play_sfx("select")
+
+    def toggle_research(self):
+        self.research = not self.research
+
+    def handle_global(self, inp) -> None:
+        if inp.fullscreen:
+            self.toggle_fullscreen()
+        if inp.telemetry:
+            self.toggle_research()
+        if inp.comfort:
+            self.toggle_comfort()
+
+    # ------------------------------------------------------------ cenas
+    def goto(self, name: str, **kwargs):
+        from scenes.boot_scene import BootScene
+        from scenes.overworld_scene import MapScene
+        from scenes.phases import PhaseScene
+        from scenes.progress_scene import ProgressScene
+        from scenes.results_scene import ResultsScene
+        from scenes.settings_scene import SettingsScene
+        from scenes.story_scene import PortalCutscene, StoryScene
+        from scenes.title_scene import TitleScene
+
+        self.audio.stop_voice()
+        self.scene_name = name
+        if name == "boot":
+            self.scene = BootScene(self)
+        elif name == "title":
+            self.scene = TitleScene(self)
+        elif name == "map":
+            self.scene = MapScene(self, kwargs.get("world"), kwargs.get("notice", ""))
+        elif name == "settings":
+            self.scene = SettingsScene(self, kwargs.get("origin", "title"))
+        elif name == "progress":
+            self.scene = ProgressScene(self)
+        elif name == "results":
+            self.scene = ResultsScene(self)
+        elif name == "phase":
+            self.scene = PhaseScene(self, kwargs["phase_id"])
+        elif name == "story":
+            self.scene = StoryScene(self, kwargs["panels"], kwargs["on_done"], kwargs.get("world", 1), kwargs.get("card"))
+        elif name == "portal":
+            self.scene = PortalCutscene(self, kwargs["origin"], kwargs["target"], kwargs["on_done"])
+        else:
+            raise KeyError(name)
+        self.fade = 180
+        self.scene.on_enter()
+
+    def show_results(self, payload: dict):
+        self.last_result = payload
+        self.goto("results")
+
+    # ------------------------------------------------------------ história
+    def play_prologue(self, then=None):
+        def done():
+            self.mark_story("seen_prologue", True)
+            (then or (lambda: self.enter_world(1)))()
+
+        self.goto("story", panels=self.story.get("prologue", []), on_done=done, world=1)
+
+    def begin_adventure(self):
+        if not self.story_state().get("seen_prologue"):
+            self.play_prologue()
+            return
+        self.enter_world(self.save.latest_world(self.profile))
+
+    def enter_world(self, world: int, notice: str = ""):
+        panels = self.story.get("arrivals", {}).get(str(world), [])
+        if panels and world not in self.story_state().get("arrivals_seen", []):
+            def done():
+                self.mark_story("arrivals_seen", world)
+                self.goto("map", world=world, notice=notice)
+
+            self.goto("story", panels=panels, on_done=done, world=world)
+            return
+        self.goto("map", world=world, notice=notice)
+
+    def play_transition(self, world: int):
+        """Papaletras foge do mundo vencido; portal até o próximo mundo."""
+        nxt = world + 1
+        block = self.story.get("transitions", {}).get(str(world), {})
+
+        def arrive():
+            self.mark_story("transitions_seen", world)
+            self.enter_world(nxt)
+
+        def portal():
+            self.goto("portal", origin=world, target=nxt, on_done=arrive)
+
+        self.goto("story", panels=block.get("panels", []), on_done=portal, world=world)
+
+    def play_ending(self):
+        def done():
+            self.mark_story("ending_seen", True)
+            self.goto("map", world=WORLD_COUNT, notice=self.ui_line("all_saved"))
+
+        self.goto("story", panels=self.story.get("ending", []), on_done=done, world=WORLD_COUNT)
+
+    def after_results(self):
+        """Depois do resultado: segue no mapa ou abre a cena do próximo mundo."""
+        result = self.last_result or {}
+        world = (result.get("phase") or {}).get("world", 1)
+        self.reload_profile()
+        if not self.profile:
+            self.goto("title")
+            return
+        if not self.save.world_cleared(self.profile, world) and self.save.world_reached_goal(self.profile, world):
+            self.mark_story("cleared", world)
+            if world < WORLD_COUNT:
+                self.play_transition(world)
+            else:
+                self.play_ending()
+            return
+        if self.save.world_done(self.profile, world) and not self.save.world_cleared(self.profile, world):
+            self.goto("map", world=world, notice=self.ui_line("replay_world"))
+            return
+        self.goto("map", world=world)
+
+    def phase_info(self, pid: int) -> dict:
+        return phase_info(pid)
+
+    def world_of(self, pid: int) -> int:
+        return split_phase(pid)[0]
+
+    # ------------------------------------------------------------ laço
+    def quit(self) -> None:
+        self.running = False
+        force_kill(0)
+
+    def run(self):
+        install_crash_exit()
+        while self.running:
+            dt = min(0.05, self.clock.tick(self._target_fps) / 1000)
+            self.tick += dt
+            self.fade = max(0, self.fade - 700 * dt)
+            events = pygame.event.get()
+            for event in events:
+                if event.type == pygame.QUIT:
+                    self.quit()
+                    return
+            self.input_state = self.input.poll(events, dt)
+            try:
+                self.audio.update()
+                self.scene.update(dt, self.input_state)
+                if not self.running:
+                    self.quit()
+                    return
+                self.scene.draw(self.screen)
+            except Exception:
+                log.exception("Falha no quadro")
+                raise
+            if self.fade:
+                if self._fade_sheet is None:
+                    self._fade_sheet = pygame.Surface((WIDTH, HEIGHT))
+                    self._fade_sheet.fill((12, 18, 28))
+                self._fade_sheet.set_alpha(int(self.fade))
+                self.screen.blit(self._fade_sheet, (0, 0))
+            if self.research:
+                self._draw_research()
+            pygame.display.flip()
+        self.quit()
+
+    def _draw_research(self):
+        palette = self.palette
+        card = pygame.Rect(760, 80, 490, 560)
+        panel(self.screen, card, palette["panel"], palette["gold"], 16, 3)
+        fps = self.clock.get_fps()
+        ram = memory_mb()
+        lines = [
+            "Painel da pesquisa",
+            f"FPS {fps:.0f}",
+            f"RAM {ram:.0f} MB" if ram is not None else "RAM n/d",
+            f"Semente {self.active_seed}",
+            f"Dificuldade {self.adaptive.mode}",
+            f"Apoio {self.adaptive.support}",
+            f"Áudio {'sim' if self.audio.available else 'não'}",
+            f"Controle {self.input.device}",
+            self.platform_info.get("maquina", ""),
+        ]
+        y = 96
+        for line in lines:
+            face = self.fonts.render(line, 24, palette["ink"])
+            self.screen.blit(face, (780, y))
+            y += 32
+        for skill, score in sorted(self.adaptive.mastery_map().items()):
+            if y > 600:
+                break
+            face = self.fonts.render(f"{skill} {int(score * 100)}%", 20, palette["ink"])
+            self.screen.blit(face, (780, y))
+            y += 24
