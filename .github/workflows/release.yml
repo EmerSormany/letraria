@@ -1,0 +1,120 @@
+name: Release (CD)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão de teste para gerar artefatos (ex.: v1.0.0-rc1)"
+        required: false
+        default: "dev"
+
+permissions:
+  contents: write
+
+env:
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
+  LETRARIA_OFFLINE: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  verify:
+    name: Validar código e testes antes da release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint (Ruff)
+        run: ruff check .
+
+      - name: Suíte headless (pytest)
+        run: pytest -v
+
+      - name: Autoteste CLI (main.py --check)
+        run: python main.py --check
+
+  package_and_release:
+    name: Empacotar e publicar GitHub Release
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Definir versão do pacote
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION:-dev}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Montar pacotes (.tar.gz, .zip e SHA256SUMS.txt)
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          STAGE="dist/letraria-${VERSION}"
+          rm -rf dist
+          mkdir -p "${STAGE}"
+
+          cp main.py config.py requirements.txt pyproject.toml README.md LICENSES.md "${STAGE}/"
+          cp -r core data graphics scenes ui scripts tools assets content voice "${STAGE}/"
+
+          # Remove caches de bytecode eventualmente presentes
+          find "${STAGE}" -type d -name "__pycache__" -exec rm -rf {} +
+          find "${STAGE}" -type f -name "*.py[co]" -delete
+
+          # Garante LF e permissão de execução nos scripts Linux/TV Box
+          find "${STAGE}/scripts" -type f -name "*.sh" -exec sed -i 's/\r$//' {} +
+          chmod +x "${STAGE}/scripts/"*.sh
+
+          (
+            cd dist
+            tar -czf "letraria-${VERSION}.tar.gz" "letraria-${VERSION}"
+            python3 -c "import shutil; shutil.make_archive('letraria-${VERSION}', 'zip', root_dir='.', base_dir='letraria-${VERSION}')"
+            sha256sum "letraria-${VERSION}.tar.gz" "letraria-${VERSION}.zip" > SHA256SUMS.txt
+          )
+
+          ls -lh dist/letraria-*.tar.gz dist/letraria-*.zip dist/SHA256SUMS.txt
+
+      - name: Enviar artefatos do workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: letraria-${{ steps.meta.outputs.version }}
+          path: |
+            dist/letraria-${{ steps.meta.outputs.version }}.tar.gz
+            dist/letraria-${{ steps.meta.outputs.version }}.zip
+            dist/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Publicar GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/letraria-${{ steps.meta.outputs.version }}.tar.gz
+            dist/letraria-${{ steps.meta.outputs.version }}.zip
+            dist/SHA256SUMS.txt

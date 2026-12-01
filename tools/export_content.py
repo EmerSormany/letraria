@@ -10,7 +10,6 @@ sys.path.insert(0, str(ROOT))
 
 from data.pedagogical_db import export_content
 
-
 if __name__ == "__main__":
     path = export_content()
     print(path)

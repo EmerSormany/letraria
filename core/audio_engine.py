@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import queue
@@ -84,7 +85,7 @@ class AudioEngine:
             self.available = True
             self._ensure_voice_thread()
             return True
-        except Exception as exc:  # falha de dispositivo não pode encerrar o jogo
+        except Exception as exc:  # noqa: BLE001 — falha de dispositivo não pode encerrar o jogo
             self._mark_unavailable(exc)
             return False
 
@@ -213,7 +214,7 @@ class AudioEngine:
             return None
         try:
             return pygame.mixer.Sound(str(path))
-        except Exception:
+        except (pygame.error, OSError):
             return None
 
     def _ensure_track(self, name: str, index: int):
@@ -347,7 +348,7 @@ class AudioEngine:
                 return
             try:
                 synthesize(text, cache_path(self._voice_root, text, who), who)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 log.info("Pré-carga da voz parou: %s", exc)
                 return
             time.sleep(0.04)
@@ -379,7 +380,7 @@ class AudioEngine:
                         self.voice_ready = True
                     if index < len(parts) - 1:
                         self._pause(SEGMENT_GAP, generation)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 log.info("Narração indisponível: %s", exc)
             finally:
                 self.speaking = False
@@ -484,10 +485,8 @@ class AudioEngine:
         except pygame.error:
             pass
         self.available = False
-        try:
+        with contextlib.suppress(queue.Full):
             self._queue.put_nowait(None)
-        except Exception:
-            pass
         current = threading.current_thread()
         for worker in (self._thread, self._preload):
             if worker is not None and worker.is_alive() and worker is not current:
@@ -570,7 +569,6 @@ def chord(freqs: list[float], duration: float, volume: float) -> np.ndarray:
 
 def sweep(start: float, end: float, duration: float, volume: float) -> np.ndarray:
     count = max(1, int(SR * duration))
-    t = np.arange(count) / SR
     freq = np.linspace(start, end, count)
     phase = 2 * np.pi * np.cumsum(freq) / SR
     wave = np.sin(phase) * np.linspace(1, 0.2, count)

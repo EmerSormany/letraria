@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from core import voice  # noqa: E402
-from data.speech import segments  # noqa: E402
+from core import voice
+from data.speech import segments
 
 
 def _key(who: str | None, text: str) -> tuple[str, str]:

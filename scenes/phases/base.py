@@ -6,7 +6,6 @@ tipo do desafio. Assim a mesma fase serve aos cinco mundos.
 
 from __future__ import annotations
 
-import math
 import random
 
 import pygame
@@ -18,7 +17,6 @@ from graphics.art import Backdrop
 from graphics.kit import Floaters, Particles
 from graphics.look import (
     GOLD,
-    INK,
     LISTEN_BUTTON,
     MAP_BUTTON,
     WHITE,

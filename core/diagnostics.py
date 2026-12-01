@@ -35,7 +35,7 @@ def memory_mb() -> float | None:
             process = ctypes.windll.kernel32.GetCurrentProcess()
             if function(process, ctypes.byref(counters), counters.cb):
                 return counters.WorkingSetSize / (1024 * 1024)
-        except Exception:
+        except (OSError, AttributeError, ValueError):
             return None
     try:
         with open("/proc/self/status", encoding="utf-8") as handle:

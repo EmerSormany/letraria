@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "tests/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
+  LETRARIA_OFFLINE: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  lint:
+    name: Lint (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Ruff
+        run: python -m pip install --upgrade pip && pip install ruff==0.17.6
+
+      - name: Executar ruff check
+        run: ruff check .
+
+  test:
+    name: Testes Headless (Python ${{ matrix.python-version }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 1. Smoke tests (testes de fumaça)
+        run: pytest -m smoke -v
+
+      - name: 2. Testes Unitários (lógica pura)
+        run: pytest -m unit -v
+
+      - name: 3. Validação de Assets e Integridade de Dados
+        run: pytest -m assets -v
+
+      - name: 4. Testes de Integração e Simulação (headless)
+        run: pytest -m integration -v
+
+      - name: Autoteste CLI (main.py --check)
+        if: matrix.python-version == '3.12'
+        run: python main.py --check

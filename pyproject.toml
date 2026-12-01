@@ -5,5 +5,25 @@ description = "Letraria — Vale das Descobertas, jogo educacional de letramento
 requires-python = ">=3.11"
 dependencies = ["pygame-ce>=2.5.2", "numpy>=1.26", "edge-tts>=6.1.0"]
 
-[tool.unittest]
-start-directory = "tests"
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff==0.17.6"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+extend-exclude = ["assets", "voice", "content"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+    "ignore:no fast renderer available:Warning",
+]
+markers = [
+    "smoke: testes de fumaça (boot headless, imports críticos e sanidade básica)",
+    "unit: testes unitários de lógica pura (sem IO de cena ou rede)",
+    "integration: testes de integração e simulação headless (server/client, persistência e fluxo de jogo)",
+    "assets: validação de assets de mídia e integridade dos bancos de dados",
+]

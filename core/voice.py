@@ -73,7 +73,7 @@ def _clean(text: str) -> str:
 
 
 def cache_path(root: Path, text: str, who: str | None = None) -> Path:
-    digest = hashlib.sha1(f"{STAMP}|{speaker(who)}|{_clean(text)}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha1(f"{STAMP}|{speaker(who)}|{_clean(text)}".encode()).hexdigest()
     return prepare_cache(root) / f"{digest}.mp3"
 
 
@@ -87,7 +87,7 @@ def _lock_portuguese() -> None:
     global _SSML_LOCKED
     if _SSML_LOCKED:
         return
-    import edge_tts.communicate as communicate
+    from edge_tts import communicate
 
     original = communicate.mkssml
 
@@ -125,7 +125,7 @@ async def save_async(text: str, dest: Path, who: str | None = None) -> bool:
         await talk.save(str(tmp))
         tmp.replace(dest)
         return dest.exists() and dest.stat().st_size > 80
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         log.info("Voz neural indisponível: %s", exc)
         try:
             tmp.unlink(missing_ok=True)
@@ -139,7 +139,7 @@ def synthesize(text: str, dest: Path, who: str | None = None) -> bool:
         return False
     try:
         return asyncio.run(save_async(text, dest, who))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         log.info("Voz neural indisponível: %s", exc)
         return False
 
@@ -287,6 +287,6 @@ def preload_catalog(root: Path, stop=None, progress=None, workers: int = 6, line
         return 0
     try:
         return asyncio.run(_generate(root, pending, workers, stop, progress))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         log.info("Pré-carga da voz parou: %s", exc)
         return 0
