@@ -20,13 +20,13 @@ log = logging.getLogger("letraria.voice")
 _MISSING_LOGGED = False
 
 PROFILES = {
-    "narradora": ("pt-BR-FranciscaNeural", "-6%", "+0Hz"),
+    "narradora": ("pt-BR-FranciscaNeural", "+0%", "+0Hz"),
     "leo": ("pt-BR-AntonioNeural", "+5%", "+28Hz"),
     "papaletras": ("pt-BR-AntonioNeural", "-8%", "-18Hz"),
 }
 SPEAKER_ALIAS = {"jogador": "narradora"}
 DEFAULT_SPEAKER = "narradora"
-STAMP = "letraria-v3|" + "|".join(f"{who}={','.join(values)}" for who, values in sorted(PROFILES.items()))
+STAMP = "letraria-v5|" + "|".join(f"{who}={','.join(values)}" for who, values in sorted(PROFILES.items()))
 
 _PREPARED: set[str] = set()
 _SSML_LOCKED = False
@@ -221,7 +221,10 @@ def game_lines() -> list[str]:
 
 def catalog_lines() -> list[tuple[str, str]]:
     """Pares (personagem, trecho) sem repetição, com a história primeiro."""
+    from data.speech import RANKING_SAVED
+
     entries = story_lines() + [(DEFAULT_SPEAKER, line) for line in game_lines()]
+    entries.append(("leo", RANKING_SAVED))
     unique: list[tuple[str, str]] = []
     seen: set[tuple[str, str]] = set()
     for who, text in entries:

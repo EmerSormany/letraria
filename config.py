@@ -9,16 +9,21 @@ import os
 import platform
 
 GAME_TITLE = "Letraria"
-GAME_SUBTITLE = "Leo e os Cinco Mundos"
+GAME_SUBTITLE = "As aventuras de Leo pelos mundos"
+GAME_TAGLINE = "Ajude Leo a resgatar as letras!"
 GAME_SERIES = "Mundos do Saber"
 WINDOW_TITLE = f"{GAME_TITLE} — {GAME_SUBTITLE}"
 ORG_NAME = "letraria"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 WIDTH = 1280
 HEIGHT = 720
 FPS = 60
 FPS_TVBOX = 30
+
+# Velocidade de reprodução só da narradora (não mexe no MP3 gerado).
+# 1.0 = normal; 1.2 = 20% mais rápida; 0.5 = metade; 0 = muda.
+NARRATOR_PLAYBACK_SPEED = 0.95
 
 # Metas de engenharia (validar na TV Box; não são resultados medidos).
 TARGET_RAM_MB = 180

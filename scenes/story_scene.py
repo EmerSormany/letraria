@@ -1,4 +1,8 @@
-"""História dialogada (prólogo, chegadas, fugas e final) e o portal entre mundos."""
+"""História dialogada: prólogo, chegadas, fugas e final.
+
+Um toque completa o texto; outro toque passa para a próxima fala.
+Não há avanço automático. VOLTAR pula a história.
+"""
 
 from __future__ import annotations
 
@@ -9,16 +13,18 @@ import pygame
 from config import HEIGHT, WIDTH, is_constrained
 from data.worlds import WORLDS
 from graphics.art import Backdrop, draw_papaletras, veil
-from graphics.look import GOLD, INK, WHITE, draw_button, draw_hero, mix, text
+from graphics.look import GOLD, INK, WHITE, draw_hero, mix, text
 
-BOX = pygame.Rect(50, 470, 1180, 228)
+BOX = pygame.Rect(50, 486, 1180, 214)
+BORDER = 4
+PORTRAIT_W = 220
 CHARS_PER_SECOND = 40
 SPEAKER_STYLE = {
     "narradora": ((13, 148, 136), "NARRADORA"),
     "leo": ((37, 99, 235), "LEO"),
     "papaletras": ((147, 51, 234), "DR. PAPALETRAS"),
-    "jogador": ((217, 119, 6), "VOCÊ"),
 }
+PORTRAIT = {"leo", "papaletras"}
 
 
 def out_back(t: float) -> float:
@@ -30,6 +36,11 @@ def out_back(t: float) -> float:
 def out_cubic(t: float) -> float:
     t = max(0.0, min(1.0, t))
     return 1 - (1 - t) ** 3
+
+
+def reading_time(content: str) -> float:
+    """Tempo de leitura quando não há voz (narração desligada ou sem áudio)."""
+    return 1.6 + len(content) / 16
 
 
 class StoryScene:
@@ -44,10 +55,10 @@ class StoryScene:
         self.visible = 0.0
         self.lines: list[str] = []
         self.total = 0
+        self.size = 30
         self.entered = 0.0
-        self.choice = 0
-        self.chosen = None
-        self.chosen_time = 0.0
+        self.portrait_age = 0.0
+        self.box_age = 0.0
         self.finished = False
         first = self.panels[0]["image"] if self.panels else "keyart"
         self.backdrop = Backdrop(first, darken=0)
@@ -64,31 +75,43 @@ class StoryScene:
     def _panel(self) -> dict:
         return self.panels[self.index]
 
-    def _text_width(self, panel: dict) -> int:
-        return BOX.w - (300 if panel.get("who") in ("leo", "papaletras") else 80)
+    def _who(self, index: int | None = None) -> str:
+        index = self.index if index is None else index
+        return self.panels[index].get("who", "narradora")
+
+    def _text_left(self, who: str) -> int:
+        # Mesma faixa de retrato do Leo; Papaletras só ganha um pouco mais pela arma.
+        if who == "papaletras":
+            return BOX.x + PORTRAIT_W + 36
+        if who == "leo":
+            return BOX.x + PORTRAIT_W + 24
+        return BOX.x + 48
 
     def _show(self, index: int) -> None:
+        previous = self._who() if self.index >= 0 else None
         self.index = index
         panel = self._panel()
+        who = self._who()
         self.backdrop.set(panel.get("image") or self.backdrop.name)
+        width = BOX.right - 48 - self._text_left(who)
         self.size = 30
-        self.lines = self.app.fonts.wrap(panel["text"], 30, self._text_width(panel))
+        self.lines = self.app.fonts.wrap(panel["text"], 30, width)
         if len(self.lines) > 3:
             self.size = 26
-            self.lines = self.app.fonts.wrap(panel["text"], 26, self._text_width(panel))
+            self.lines = self.app.fonts.wrap(panel["text"], 26, width)
         self.total = sum(len(line) for line in self.lines)
         self.visible = 0.0
         self.entered = 0.0
-        self.choice = 0
-        self.chosen = None
-        who = panel.get("who", "narradora")
+        if who != previous:
+            self.portrait_age = 0.0
+        if previous is None:
+            self.box_age = 0.0
         self.app.speak(panel["text"], who)
 
     def _complete(self) -> bool:
         return self.visible >= self.total
 
     def _next(self) -> None:
-        self.app.audio.play_sfx("navigate")
         if self.index + 1 >= len(self.panels):
             self._finish()
         else:
@@ -117,46 +140,14 @@ class StoryScene:
             self._finish()
             return
         self.entered += dt
+        self.portrait_age += dt
+        self.box_age += dt
         self.visible = min(self.total, self.visible + CHARS_PER_SECOND * dt)
-        panel = self._panel()
-        choices = panel.get("choices") or []
-        if self.chosen is not None:
-            self.chosen_time += dt
-            if self.chosen_time > 0.9:
-                self._next()
-            return
-        if choices and self._complete():
-            if inp.left or inp.up:
-                self.choice = (self.choice - 1) % len(choices)
-                self.app.audio.play_sfx("navigate")
-            elif inp.right or inp.down:
-                self.choice = (self.choice + 1) % len(choices)
-                self.app.audio.play_sfx("navigate")
-            if inp.click:
-                for index, rect in enumerate(self._choice_rects(len(choices))):
-                    if rect.collidepoint(inp.mouse):
-                        self.choice = index
-                        self._choose()
-                        return
-            if inp.confirm:
-                self._choose()
-            return
         if inp.confirm or inp.click:
             if not self._complete():
                 self.visible = self.total
             else:
                 self._next()
-
-    def _choose(self) -> None:
-        self.chosen = self.choice
-        self.chosen_time = 0.0
-        self.app.audio.play_sfx("select")
-
-    def _choice_rects(self, count: int) -> list[pygame.Rect]:
-        width = 440
-        gap = 40
-        x = BOX.centerx - (count * width + (count - 1) * gap) // 2
-        return [pygame.Rect(x + index * (width + gap), BOX.y + 116, width, 70) for index in range(count)]
 
     # ----- desenho
     def draw(self, surface):
@@ -167,56 +158,66 @@ class StoryScene:
             return
         if self.index < 0 or self.finished:
             return
-        panel = self._panel()
-        who = panel.get("who", "narradora")
-        rise = int((1 - out_back(min(1.0, self.entered / 0.35))) * 40)
+        who = self._who()
+        color, label = SPEAKER_STYLE.get(who, SPEAKER_STYLE["narradora"])
+        rise = int((1 - out_back(self.box_age / 0.4)) * 60)
         box = BOX.move(0, rise)
-        if who == "papaletras":
-            draw_papaletras(surface, 190, box.y + 70, 330, self.app.tick)
         pygame.draw.rect(surface, (8, 12, 24), box.move(0, 6), border_radius=26)
         pygame.draw.rect(surface, (15, 23, 42), box, border_radius=26)
-        color, label = SPEAKER_STYLE.get(who, SPEAKER_STYLE["narradora"])
-        pygame.draw.rect(surface, color, box, 4, border_radius=26)
-        left = box.x + 40
-        if who == "leo":
-            draw_hero(surface, box.x + 130, box.y + 130, self.app.tick, scale=1.7, facing=1,
-                      moving=False, support=True, world=self.world)
-            left = box.x + 260
-        elif who == "papaletras":
-            left = box.x + 260
+        pygame.draw.rect(surface, color, box, BORDER, border_radius=26)
+        if who in PORTRAIT:
+            self._portrait(surface, box, who)
+            # Só a borda de baixo volta por cima do corpo; a cabeça fica na frente.
+            pygame.draw.line(surface, color, (box.x + 20, box.bottom - 2), (box.right - 20, box.bottom - 2), BORDER)
+        left = self._text_left(who)
         label_width = self.app.fonts.get(22).size(label)[0]
-        pill = pygame.Rect(left - 8, box.y - 22, max(170, label_width + 44), 44)
+        pill = pygame.Rect(left - 8, box.y - 22, max(150, label_width + 44), 44)
         pygame.draw.rect(surface, color, pill, border_radius=22)
         pygame.draw.rect(surface, WHITE, pill, 3, border_radius=22)
         text(surface, self.app.fonts, label, 22, (pill.x + 20, pill.centery), WHITE, None, "midleft")
-        if self.app.audio.speaking and who != "jogador":
+        if self.app.audio.speaking:
             for bar in range(4):
                 height = 8 + abs(math.sin(self.app.tick * 9 + bar * 1.3)) * 18
                 pygame.draw.rect(surface, WHITE, (pill.right + 14 + bar * 10, pill.centery - height / 2, 6, height), border_radius=3)
         shown = int(self.visible)
-        y = box.y + 34
+        line_gap = self.size + 10
+        y = box.y + 40 + max(0, (3 - len(self.lines)) * line_gap // 2) - 10
         for line in self.lines:
             if shown <= 0:
                 break
             part = line[:shown]
             shown -= len(line)
             text(surface, self.app.fonts, part, self.size, (left, y), WHITE, None, "topleft")
-            y += self.size + 8
-        choices = panel.get("choices") or []
-        if choices and self._complete():
-            for index, (rect, option) in enumerate(zip(self._choice_rects(len(choices)), choices)):
-                focused = index == (self.chosen if self.chosen is not None else self.choice)
-                fill = (22, 163, 74) if focused else (37, 99, 235)
-                draw_button(surface, self.app.fonts, rect, option, fill, WHITE, focused)
-        elif self._complete():
-            pulse = int(abs(math.sin(self.app.tick * 4)) * 6)
-            tip = (box.right - 46, box.bottom - 34 + pulse)
-            pygame.draw.polygon(surface, GOLD, [(tip[0] - 14, tip[1] - 10), (tip[0] + 14, tip[1] - 10), (tip[0], tip[1] + 8)])
+            y += line_gap
         for index in range(len(self.panels)):
             dot = (WIDTH - 40 - (len(self.panels) - 1 - index) * 22, 34)
             pygame.draw.circle(surface, GOLD if index == self.index else (148, 163, 184), dot, 7 if index == self.index else 5)
-        if not choices:
-            text(surface, self.app.fonts, "OK continua   VOLTAR pula a história", 18, (left, box.bottom - 32), (148, 163, 184), None, "topleft")
+
+    def _portrait(self, surface, box: pygame.Rect, who: str) -> None:
+        """Personagem dentro da caixa: a cabeça passa à frente da borda de cima e o corpo some atrás da de baixo."""
+        emerge = int((1 - out_back(min(1.0, self.portrait_age / 0.55))) * 90)
+        float_y = math.sin(self.app.tick * 2.2) * 7
+        # Clip só corta a base; o topo fica livre para a cabeça atravessar a borda.
+        # Papaletras usa o mesmo centro do Leo (um pouco maior) — arma cabe à esquerda do clip.
+        width = PORTRAIT_W + (40 if who == "papaletras" else 0)
+        left = max(0, box.x - 50) if who == "papaletras" else box.x + BORDER
+        clip = pygame.Rect(left, 0, width + (60 if who == "papaletras" else -BORDER), box.bottom - BORDER)
+        previous = surface.get_clip()
+        surface.set_clip(clip.clip(previous) if previous else clip)
+        glow = pygame.Rect(0, 0, PORTRAIT_W - 40, 120)
+        glow.midbottom = (box.x + PORTRAIT_W // 2, box.bottom - 8)
+        pygame.draw.ellipse(surface, mix(SPEAKER_STYLE[who][0], (15, 23, 42), 0.5), glow)
+        center_x = box.x + PORTRAIT_W // 2
+        if who == "leo":
+            draw_hero(surface, center_x, box.y + 78 + emerge + float_y, self.app.tick, scale=1.7, facing=1,
+                      moving=False, support=True, world=self.world, shadow=False)
+        else:
+            # +20% vs 200, 30px mais alto, centralizado na faixa do retrato.
+            draw_papaletras(
+                surface, center_x, box.bottom - 22 + emerge * 0.55 + float_y, 240, self.app.tick,
+                fonts=self.app.fonts, shadow=False, walk=None, mood="idle",
+            )
+        surface.set_clip(previous)
 
 
 _FADE = {}
@@ -247,9 +248,9 @@ def _world_card(surface, fonts, label, age, world):
 
 
 class PortalCutscene:
-    """Cena curta: o Leo pula no portal atrás do Papaletras e chega ao próximo mundo."""
+    """Fuga do Papaletras + chegada ao próximo mundo. Cada origem tem uma transição própria."""
 
-    LENGTH = 5.2
+    LENGTH = 5.4
 
     def __init__(self, app, origin: int, target: int, on_done):
         self.app = app
@@ -258,9 +259,9 @@ class PortalCutscene:
         self.on_done = on_done
         self.time = 0.0
         self.done = False
-        self.backdrop = Backdrop(f"bg_{origin}_10", darken=40)
         self.spoken = False
         self.light = is_constrained()
+        self.backdrop = Backdrop(f"bg_{origin}_10", darken=40)
 
     def on_enter(self):
         self.app.audio.play_music("story")
@@ -270,11 +271,11 @@ class PortalCutscene:
         self.app.handle_global(inp)
         self.time += dt
         self.backdrop.update(dt)
-        if self.time > 2.6 and self.backdrop.name != f"map_{self.target}":
+        if self.time > 2.7 and self.backdrop.name != f"map_{self.target}":
             self.backdrop.set(f"map_{self.target}", instant=True)
             self.backdrop.darken = 30
             self.app.audio.play_sfx("unlock")
-        if self.time > 3.0 and not self.spoken:
+        if self.time > 3.1 and not self.spoken:
             self.spoken = True
             self.app.speak(WORLDS[self.target]["name"] + ".", "narradora")
         if (inp.confirm or inp.click or inp.back) and self.time > 1.0:
@@ -286,38 +287,132 @@ class PortalCutscene:
     def draw(self, surface):
         self.backdrop.draw(surface)
         t = self.time
-        target_color = WORLDS[self.target]["color"]
-        center = (WIDTH // 2, HEIGHT // 2 - 20)
-        if t < 2.6:
-            grow = out_cubic(t / 1.2)
-            radius = int(40 + grow * 230)
-            rings = 5 if self.light else 9
-            for ring in range(rings, 0, -1):
-                r = int(radius * ring / rings)
-                spin = t * (2.5 + ring * 0.4)
-                tone = mix(target_color, WHITE, ring / rings * 0.5) if ring % 2 else mix(target_color, INK, 0.3)
-                pygame.draw.circle(surface, tone, center, r)
-                for spoke in range(6):
-                    angle = spin + spoke * math.pi / 3
-                    px = center[0] + math.cos(angle) * r * 0.9
-                    py = center[1] + math.sin(angle) * r * 0.9
-                    pygame.draw.circle(surface, WHITE, (int(px), int(py)), max(2, r // 22))
-            if t < 1.4:
-                draw_papaletras(surface, int(center[0] + 260 - t * 180), int(center[1] + 170 - t * 120), int(260 * (1 - t / 1.6)), t)
-            fly = out_cubic(max(0.0, (t - 0.9) / 1.5))
-            hx = 200 + (center[0] - 200) * fly
-            hy = 560 + (center[1] - 560) * fly
-            scale = 1.6 * (1 - fly * 0.85)
-            if scale > 0.3:
-                draw_hero(surface, hx, hy, self.app.tick, scale=scale, facing=1, moving=True, world=self.origin)
-            if t > 2.2:
-                flash = int(255 * min(1.0, (t - 2.2) / 0.4))
-                surface.blit(veil((255, 255, 255, flash)), (0, 0))
+        if t < 2.7:
+            {
+                1: self._dive,
+                2: self._bubble,
+                3: self._sled,
+                4: self._rocket,
+            }.get(self.origin, self._dive)(surface, t)
             return
-        if t < 3.0:
-            flash = int(255 * (1 - (t - 2.6) / 0.4))
+        if t < 3.1:
+            flash = int(255 * (1 - (t - 2.7) / 0.4))
             surface.blit(veil((255, 255, 255, max(0, flash))), (0, 0))
-        land = out_back((t - 2.8) / 0.7)
-        draw_hero(surface, WIDTH // 2, int(-80 + land * 640), self.app.tick, scale=1.6, facing=1, moving=False, world=self.target)
-        if t > 3.0:
-            _world_card(surface, self.app.fonts, f"MUNDO {self.target} · {WORLDS[self.target]['name']}", t - 3.0, self.target)
+        land = out_back((t - 2.9) / 0.7)
+        draw_hero(surface, WIDTH // 2, int(-80 + land * 640), self.app.tick, scale=1.6, facing=1,
+                  moving=False, world=self.target)
+        if t > 3.1:
+            _world_card(surface, self.app.fonts, f"MUNDO {self.target} · {WORLDS[self.target]['name']}",
+                        t - 3.1, self.target)
+
+    def _flee_papa(self, surface, x, y, height, walk=None, flip=False):
+        draw_papaletras(
+            surface, x, y, height, self.app.tick, flip=flip, walk=walk, shadow=True,
+            fonts=self.app.fonts,
+        )
+
+    def _dive(self, surface, t):
+        """Floresta → Mar: água sobe e o Papaletras mergulha; o Leo pula atrás."""
+        water = out_cubic(min(1.0, t / 1.8))
+        level = int(HEIGHT - water * (HEIGHT * 0.72))
+        for band in range(4 if self.light else 8):
+            y = level + band * 18
+            wave = int(math.sin(self.app.tick * 4 + band) * 10)
+            pygame.draw.ellipse(surface, mix((14, 116, 144), WHITE, band * 0.05),
+                                pygame.Rect(-40 + wave, y, WIDTH + 80, HEIGHT - y + 40))
+        for i in range(0 if self.light else 10):
+            bx = (i * 137 + t * 40) % WIDTH
+            by = level + 40 + (i * 53) % max(1, HEIGHT - level - 40)
+            pygame.draw.circle(surface, (186, 230, 253), (int(bx), int(by)), 3 + i % 4, 2)
+        flee = out_cubic(min(1.0, t / 1.5))
+        self._flee_papa(surface, 980 - flee * 420, level + 40 + flee * 180, int(240 * (1 - flee * 0.55)),
+                        walk=(t * 2.2) % 1.0)
+        dive = out_cubic(max(0.0, (t - 0.8) / 1.5))
+        if dive < 1.0:
+            draw_hero(surface, 220 + dive * 380, 520 - dive * 80 + dive * dive * 220, self.app.tick,
+                      scale=1.5 * (1 - dive * 0.5), facing=1, moving=True, world=1)
+        if t > 2.2:
+            surface.blit(veil((14, 116, 144, int(255 * min(1.0, (t - 2.2) / 0.5)))), (0, 0))
+
+    def _bubble(self, surface, t):
+        """Mar → Neve: bolha sobe e congela no ar."""
+        rise = out_cubic(min(1.0, t / 2.0))
+        cy = int(560 - rise * 420)
+        radius = int(70 + rise * 90)
+        color = mix((56, 189, 248), (186, 230, 253), rise)
+        pygame.draw.circle(surface, mix(color, WHITE, 0.35), (WIDTH // 2, cy), radius)
+        pygame.draw.circle(surface, WHITE, (WIDTH // 2, cy), radius, 4)
+        pygame.draw.arc(surface, WHITE, pygame.Rect(WIDTH // 2 - radius // 2, cy - radius // 2, radius, radius),
+                        0.8, 2.2, 3)
+        frost = out_cubic(max(0.0, (t - 1.2) / 1.2))
+        if frost > 0:
+            for flake in range(6 if self.light else 16):
+                angle = flake * 0.7 + t
+                fx = WIDTH // 2 + math.cos(angle) * (40 + flake * 12) * frost
+                fy = cy + math.sin(angle * 1.3) * (30 + flake * 8) * frost
+                pygame.draw.circle(surface, (248, 250, 252), (int(fx), int(fy)), 2 + flake % 3)
+            surface.blit(veil((224, 242, 254, int(120 * frost))), (0, 0))
+        self._flee_papa(surface, WIDTH // 2 + 10, cy + radius - 10, int(200 * (1 - rise * 0.3)),
+                        walk=None if rise > 0.7 else (t * 1.6) % 1.0)
+        chase = out_cubic(max(0.0, (t - 0.7) / 1.6))
+        if chase < 1.0:
+            draw_hero(surface, 180 + chase * 420, 600 - chase * 280, self.app.tick,
+                      scale=1.4 * (1 - chase * 0.4), facing=1, moving=True, world=2)
+        if t > 2.2:
+            surface.blit(veil((255, 255, 255, int(255 * min(1.0, (t - 2.2) / 0.5)))), (0, 0))
+
+    def _sled(self, surface, t):
+        """Neve → Deserto: trenó desce a montanha; a neve vira areia."""
+        slide = out_cubic(min(1.0, t / 2.1))
+        melt = out_cubic(max(0.0, (t - 1.0) / 1.4))
+        snow = mix((226, 232, 240), (251, 191, 36), melt)
+        pygame.draw.polygon(surface, snow, [(0, 520), (WIDTH, 360 + melt * 80), (WIDTH, HEIGHT), (0, HEIGHT)])
+        for dune in range(3):
+            x = dune * 420 - melt * 80
+            pygame.draw.ellipse(surface, mix((251, 191, 36), INK, 0.15),
+                                pygame.Rect(x, 560 - dune * 20, 520, 180))
+        if not self.light:
+            for grit in range(18):
+                gx = (grit * 97 + t * (80 + melt * 120)) % WIDTH
+                gy = 200 + (grit * 41) % 360
+                pygame.draw.circle(surface, mix((253, 224, 71), WHITE, 0.2), (int(gx), int(gy)), 2)
+        sx = -80 + slide * (WIDTH + 200)
+        sy = 180 + slide * 280
+        self._flee_papa(surface, sx, sy + 40, 210, walk=(t * 2.8) % 1.0, flip=False)
+        pygame.draw.polygon(surface, (120, 53, 15), [(sx - 70, sy + 30), (sx + 80, sy + 20), (sx + 70, sy + 55), (sx - 80, sy + 60)])
+        chase = out_cubic(max(0.0, (t - 0.5) / 1.7))
+        if chase < 1.0:
+            draw_hero(surface, -40 + chase * (WIDTH + 100), 240 + chase * 260, self.app.tick,
+                      scale=1.35, facing=1, moving=True, world=3)
+        if t > 2.2:
+            surface.blit(veil((251, 191, 36, int(220 * min(1.0, (t - 2.2) / 0.5)))), (0, 0))
+
+    def _rocket(self, surface, t):
+        """Deserto → Espaço: foguete sobe e o céu vira hiperespaço."""
+        lift = out_cubic(min(1.0, t / 2.0))
+        sky = mix((14, 165, 233), (15, 23, 42), lift)
+        surface.blit(veil((*sky, int(80 + lift * 140))), (0, 0))
+        for star in range(8 if self.light else 28):
+            sx = (star * 97) % WIDTH
+            sy = (star * 53 + t * (40 + lift * 180)) % HEIGHT
+            pygame.draw.circle(surface, WHITE, (int(sx), int(sy)), 1 + star % 3)
+        rx, ry = WIDTH // 2, int(560 - lift * 520)
+        body = pygame.Rect(0, 0, 54, 120)
+        body.midbottom = (rx, ry)
+        pygame.draw.ellipse(surface, (226, 232, 240), body)
+        pygame.draw.polygon(surface, (248, 113, 113), [(rx, ry - 140), (rx - 22, ry - 100), (rx + 22, ry - 100)])
+        flame = 20 + int(abs(math.sin(t * 18)) * 30)
+        pygame.draw.polygon(surface, (251, 146, 60), [(rx - 16, ry), (rx + 16, ry), (rx, ry + flame)])
+        self._flee_papa(surface, rx + 8, ry - 20, int(160 * (1 - lift * 0.25)), walk=None)
+        streak = out_cubic(max(0.0, (t - 0.9) / 1.3))
+        if streak > 0:
+            for line in range(6 if self.light else 14):
+                y = 80 + line * 40
+                length = int(120 + streak * 500)
+                pygame.draw.line(surface, mix(WHITE, (168, 85, 247), 0.4), (WIDTH - length, y), (WIDTH, y), 3)
+        chase = out_cubic(max(0.0, (t - 0.6) / 1.6))
+        if chase < 1.0:
+            draw_hero(surface, WIDTH // 2 - 40, 600 - chase * 500, self.app.tick,
+                      scale=1.4 * (1 - chase * 0.55), facing=1, moving=True, world=4)
+        if t > 2.2:
+            surface.blit(veil((15, 23, 42, int(255 * min(1.0, (t - 2.2) / 0.5)))), (0, 0))

@@ -110,3 +110,26 @@ def test_meta_de_estrelas_e_desbloqueio_de_mundo_no_save(save_manager: SaveManag
     updated = save_manager.profile(profile["id"])
     assert save_manager.world_unlocked(updated, 2) is True
     assert save_manager.latest_world(updated) == 2
+
+
+def test_ranking_persiste_ordena_e_zera(save_manager: SaveManager):
+    profile = save_manager.create_profile("Campeao")
+    save_manager.complete_phase(profile["id"], 1, 3, 1.0)
+    save_manager.complete_phase(profile["id"], 2, 2, 0.8)
+    loaded = save_manager.profile(profile["id"])
+    assert save_manager.total_stars(loaded) == 5
+    assert save_manager.adventure_seconds(loaded) >= 0
+
+    save_manager.add_ranking("bob", 120, 400)
+    save_manager.add_ranking("ana", 150, 500)
+    save_manager.add_ranking("z!", 150, 320)
+
+    board = save_manager.ranking_board()
+    assert [(row["initials"], row["stars"], row["seconds"]) for row in board] == [
+        ("ZAA", 150, 320),
+        ("ANA", 150, 500),
+        ("BOB", 120, 400),
+    ]
+
+    save_manager.clear_ranking()
+    assert save_manager.ranking_board() == []

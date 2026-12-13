@@ -45,7 +45,7 @@ def main() -> int:
     app.audio.narration = False
 
     app.goto("boot")
-    run(app, 1.6)
+    run(app, 2.9)
     shot(app, out, "01_abertura")
 
     profile = app.save.ensure_demo()
@@ -65,7 +65,10 @@ def main() -> int:
         app.goto("story", panels=panels, on_done=lambda: None, world=1)
         run(app, 0.1)
         app.scene._show(index)
-        run(app, 4.0)
+        app.scene.portrait_age = 1.0
+        app.scene.box_age = 1.0
+        app.scene.visible = app.scene.total
+        run(app, 0.3)
         shot(app, out, f"04_prologo_{index + 1:02d}")
 
     for target in (2, 5):

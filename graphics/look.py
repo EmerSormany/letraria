@@ -19,6 +19,7 @@ GOLD = (250, 204, 21)
 GOLD_DEEP = (180, 83, 9)
 BLUE = (37, 99, 235)
 CREAM = (254, 243, 199)
+BEIGE = (242, 223, 186)
 AMBER = (245, 158, 11)
 
 MAP_BUTTON = pygame.Rect(20, 16, 148, 50)
@@ -345,7 +346,7 @@ def draw_ocean(surface, tick, comfort=False):
     draw_sky(surface, tick, "trail", comfort, ground_y=625)
 
 
-def draw_hero(surface, x, y, tick, scale=1.0, facing=1, moving=False, support=False, world=1):
+def draw_hero(surface, x, y, tick, scale=1.0, facing=1, moving=False, support=False, world=1, shadow=True):
     s = max(0.45, scale)
     frames = _frames(tick)
     bounce = math.sin(frames * 0.14) * 3 * s
@@ -359,19 +360,30 @@ def draw_hero(surface, x, y, tick, scale=1.0, facing=1, moving=False, support=Fa
     hy = int(y + bounce)
     r = int(32 * s)
     look = int(4 * s) * (1 if facing >= 0 else -1)
-    if world != 5:
+    if shadow and world != 5:
         pygame.draw.ellipse(surface, (15, 23, 42), (hx - int(r * 0.9), int(y + 28 * s), int(r * 1.8), max(8, int(14 * s))))
     swing = int(math.sin(frames * 0.36) * 8 * s) if moving and world not in (3, 5) else 0
     if world == 5:
         swing = int(math.sin(frames * 0.06) * 5 * s)
+    elif world == 2:
+        swing = int(math.sin(frames * 0.16) * 6 * s)
     navy = (30, 64, 175)
     thick = max(5, int(7 * s))
-    pygame.draw.line(surface, navy, (hx - int(11 * s), hy + int(18 * s)), (hx - int(11 * s) + swing, hy + int(34 * s)), thick)
-    pygame.draw.line(surface, navy, (hx + int(11 * s), hy + int(18 * s)), (hx + int(11 * s) - swing, hy + int(34 * s)), thick)
-    pygame.draw.circle(surface, (30, 41, 59), (hx - int(11 * s) + swing, hy + int(36 * s)), max(3, int(4 * s)))
-    pygame.draw.circle(surface, (30, 41, 59), (hx + int(11 * s) - swing, hy + int(36 * s)), max(3, int(4 * s)))
-    pygame.draw.line(surface, navy, (hx - int(24 * s), hy + int(4 * s)), (hx - int(34 * s), hy + int(14 * s) - swing * 0.4), max(4, int(6 * s)))
-    pygame.draw.line(surface, navy, (hx + int(24 * s), hy + int(4 * s)), (hx + int(34 * s), hy + int(14 * s) + swing * 0.4), max(4, int(6 * s)))
+    feet = ((hx - int(11 * s) + swing, hy + int(36 * s)), (hx + int(11 * s) - swing, hy + int(36 * s)))
+    if world == 1:
+        _backpack(surface, hx, hy, r, s, facing)
+    pygame.draw.line(surface, navy, (hx - int(11 * s), hy + int(18 * s)), (feet[0][0], hy + int(34 * s)), thick)
+    pygame.draw.line(surface, navy, (hx + int(11 * s), hy + int(18 * s)), (feet[1][0], hy + int(34 * s)), thick)
+    pygame.draw.circle(surface, (30, 41, 59), feet[0], max(3, int(4 * s)))
+    pygame.draw.circle(surface, (30, 41, 59), feet[1], max(3, int(4 * s)))
+    if world == 2:
+        for side, foot in enumerate(feet):
+            _flipper(surface, foot, s, -1 if side == 0 else 1, frames + side * 9)
+    hands = ((hx - int(34 * s), hy + int(14 * s) - swing * 0.4), (hx + int(34 * s), hy + int(14 * s) + swing * 0.4))
+    pygame.draw.line(surface, navy, (hx - int(24 * s), hy + int(4 * s)), hands[0], max(4, int(6 * s)))
+    pygame.draw.line(surface, navy, (hx + int(24 * s), hy + int(4 * s)), hands[1], max(4, int(6 * s)))
+    if world == 2:
+        _life_ring(surface, hx, hy, r, s, back=True)
     body = pygame.Rect(hx - r, hy - r, r * 2, int(r * 1.82))
     radius = max(14, int(22 * s))
     pygame.draw.rect(surface, (29, 78, 216), body.move(0, 4), border_radius=radius)
@@ -401,9 +413,13 @@ def draw_hero(surface, x, y, tick, scale=1.0, facing=1, moving=False, support=Fa
     pygame.draw.circle(surface, (251, 146, 160), (hx + int(18 * s) + look, hy + int(4 * s)), max(2, int(3.6 * s)))
     smile = pygame.Rect(hx - int(10 * s) + look, hy - int(2 * s), int(20 * s), int(13 * s))
     pygame.draw.arc(surface, INK, smile, math.pi * 1.12, math.pi * 1.88, max(2, int(2.8 * s)))
+    if world == 1:
+        _pack_straps(surface, hx, hy, r, s)
     base = hy - r
     if world == 4:
         base = _sombrero(surface, hx, hy, r, s)
+    elif world == 3:
+        base = _beanie(surface, hx, hy, r, s, frames, facing, moving)
     pygame.draw.line(surface, (253, 224, 71), (hx, base), (hx, base - int(16 * s)), max(3, int(4 * s)))
     glow = GOLD if support else (250, 204, 21)
     glow_r = max(6, int(8 * s + (2 if support else 0) + math.sin(frames * 0.12) * 1.6))
@@ -411,10 +427,141 @@ def draw_hero(surface, x, y, tick, scale=1.0, facing=1, moving=False, support=Fa
     pygame.draw.circle(surface, (253, 224, 71), light, glow_r + 3)
     pygame.draw.circle(surface, glow, light, glow_r)
     pygame.draw.circle(surface, WHITE, (light[0] - 2, light[1] - 2), max(1, int(2 * s)))
-    if world == 2:
+    if world == 1:
+        for side, hand in enumerate(hands):
+            _trekking_pole(surface, hand, y + 40 * s, s, -1 if side == 0 else 1)
+    elif world == 2:
+        _life_ring(surface, hx, hy, r, s, back=False)
         _bubbles(surface, light, s, frames)
     elif world == 5:
         _helmet(surface, hx, hy, r, s)
+
+
+KHAKI, KHAKI_DARK, BEDROLL = (176, 140, 84), (122, 92, 52), (77, 124, 64)
+
+
+def _backpack(surface, hx, hy, r, s, facing):
+    """Mochila de explorador nas costas, aparecendo do lado de trás e por cima do ombro."""
+    back = -1 if facing >= 0 else 1
+    pack = pygame.Rect(0, 0, int(r * 1.45), int(r * 1.55))
+    pack.midtop = (hx + back * int(r * 0.62), hy - int(r * 0.62))
+    roll = pygame.Rect(0, 0, int(r * 1.55), max(8, int(r * 0.46)))
+    roll.midbottom = (pack.centerx, pack.top + int(r * 0.12))
+    pygame.draw.rect(surface, KHAKI_DARK, pack.move(0, 3), border_radius=max(6, int(12 * s)))
+    pygame.draw.rect(surface, KHAKI, pack, border_radius=max(6, int(12 * s)))
+    flap = pygame.Rect(pack.x, pack.y, pack.w, int(pack.h * 0.38))
+    pygame.draw.rect(surface, KHAKI_DARK, flap, border_radius=max(6, int(12 * s)))
+    pocket = pygame.Rect(0, 0, int(pack.w * 0.56), int(pack.h * 0.3))
+    pocket.midbottom = (pack.centerx + back * int(pack.w * 0.12), pack.bottom - int(6 * s))
+    pygame.draw.rect(surface, KHAKI_DARK, pocket, max(2, int(2 * s)), border_radius=max(4, int(6 * s)))
+    pygame.draw.rect(surface, GOLD, (pack.centerx - int(3 * s), flap.bottom - int(4 * s), max(4, int(6 * s)), max(5, int(8 * s))), border_radius=2)
+    pygame.draw.rect(surface, BEDROLL, roll, border_radius=roll.h // 2)
+    pygame.draw.ellipse(surface, mix(BEDROLL, WHITE, 0.25), (roll.right - roll.h, roll.y, roll.h, roll.h))
+    for band in (0.3, 0.7):
+        bx = roll.x + int(roll.w * band)
+        pygame.draw.line(surface, KHAKI_DARK, (bx, roll.y), (bx, roll.bottom), max(2, int(3 * s)))
+
+
+def _pack_straps(surface, hx, hy, r, s):
+    width = max(3, int(6 * s))
+    for side in (-1, 1):
+        top = (hx + side * int(r * 0.78), hy + int(r * 0.36))
+        low = (hx + side * int(r * 0.6), hy + int(r * 0.8))
+        pygame.draw.line(surface, KHAKI_DARK, top, low, width)
+        pygame.draw.rect(surface, GOLD, (low[0] - int(3 * s), low[1] - int(9 * s), max(4, int(6 * s)), max(4, int(6 * s))), border_radius=2)
+
+
+def _trekking_pole(surface, hand, ground, s, side):
+    """Bastão de caminhada preso na mão, com a ponta no chão um pouco para fora."""
+    hx, hy = hand
+    top = (hx, hy - int(10 * s))
+    tip = (hx + side * int(10 * s), int(ground))
+    pygame.draw.line(surface, (71, 85, 105), top, tip, max(4, int(5 * s)))
+    pygame.draw.line(surface, (226, 232, 240), (top[0] - 1, top[1]), (tip[0] - 1, tip[1]), max(1, int(2 * s)))
+    grip_end = (hx + side * int(2 * s), hy + int(6 * s))
+    pygame.draw.line(surface, (30, 41, 59), top, grip_end, max(5, int(7 * s)))
+    pygame.draw.circle(surface, (30, 64, 175), hand, max(3, int(4.5 * s)))
+    basket = (int(top[0] + (tip[0] - top[0]) * 0.86), int(top[1] + (tip[1] - top[1]) * 0.86))
+    pygame.draw.ellipse(surface, (30, 41, 59), (basket[0] - int(6 * s), basket[1] - int(2 * s), max(6, int(12 * s)), max(3, int(4 * s))))
+
+
+def _flipper(surface, foot, s, side, frames):
+    """Pé de pato amarelo visto de frente, abrindo para fora e batendo devagar como quem nada."""
+    fx, fy = foot
+    flap = math.sin(frames * 0.16) * 3 * s
+    heel_w, toe_w, length = 5 * s, 13 * s, 16 * s
+    dx = side * 7 * s
+    points = [
+        (fx - heel_w, fy - 2 * s),
+        (fx + heel_w, fy - 2 * s),
+        (fx + dx + toe_w, fy + length + flap),
+        (fx + dx + toe_w * 0.35, fy + length + 3 * s + flap),
+        (fx + dx - toe_w * 0.35, fy + length + 3 * s + flap),
+        (fx + dx - toe_w, fy + length + flap),
+    ]
+    pygame.draw.polygon(surface, (161, 98, 7), [(px, py + 2 * s) for px, py in points])
+    pygame.draw.polygon(surface, (250, 204, 21), points)
+    for rib in (-0.55, 0.0, 0.55):
+        pygame.draw.line(surface, (234, 179, 8), (fx + rib * heel_w, fy + 2 * s),
+                         (fx + dx + rib * toe_w * 0.8, fy + length + flap), max(1, int(2 * s)))
+    pygame.draw.circle(surface, (30, 41, 59), (int(fx), int(fy)), max(3, int(4 * s)))
+
+
+def _ring_points(cx, cy, rx, ry, start, end, steps):
+    return [(cx + math.cos(start + (end - start) * i / steps) * rx, cy + math.sin(start + (end - start) * i / steps) * ry) for i in range(steps + 1)]
+
+
+def _life_ring(surface, hx, hy, r, s, back: bool):
+    """Boia salva-vidas na cintura; a metade de trás vem antes do corpo, a da frente depois."""
+    cx, cy = hx, hy + int(r * 0.42)
+    outer_x, outer_y = r * 1.3, r * 0.46
+    inner_x, inner_y = r * 0.9, r * 0.22
+    span = (math.pi, 2 * math.pi) if back else (0.0, math.pi)
+    segments = 8
+    for index in range(segments // 2):
+        a0 = span[0] + (span[1] - span[0]) * index / (segments // 2)
+        a1 = span[0] + (span[1] - span[0]) * (index + 1) / (segments // 2)
+        outer = _ring_points(cx, cy, outer_x, outer_y, a0, a1, 5)
+        inner = _ring_points(cx, cy, inner_x, inner_y, a1, a0, 5)
+        tone = (220, 38, 38) if (index + (0 if back else 1)) % 2 else (248, 250, 252)
+        if back:
+            tone = mix(tone, INK, 0.25)
+        pygame.draw.polygon(surface, tone, outer + inner)
+    if not back:
+        shine = _ring_points(cx, cy - 2 * s, (outer_x + inner_x) / 2, (outer_y + inner_y) / 2, 0.35 * math.pi, 0.7 * math.pi, 6)
+        pygame.draw.lines(surface, WHITE, False, shine, max(2, int(2 * s)))
+        pygame.draw.arc(surface, (148, 27, 27), pygame.Rect(cx - outer_x, cy - outer_y, outer_x * 2, outer_y * 2), math.pi, 2 * math.pi, max(1, int(2 * s)))
+
+
+def _beanie(surface, hx, hy, r, s, frames, facing, moving) -> int:
+    """Gorro de tricô vermelho e branco, igual ao cachecol, com a ponta caída e um pompom."""
+    red, white, deep = (220, 38, 38), (254, 242, 242), (185, 28, 28)
+    crown = pygame.Rect(0, 0, int(r * 1.9), int(r * 1.3))
+    crown.midtop = (hx, hy - int(r * 1.32))
+    cuff_top = hy - int(r * 0.8)
+    previous = surface.get_clip()
+    surface.set_clip(pygame.Rect(crown.x - 2, crown.y - 2, crown.w + 4, cuff_top - crown.y + 4).clip(previous))
+    pygame.draw.ellipse(surface, red, crown)
+    band = pygame.Rect(crown.x, crown.y + int(crown.h * 0.28), crown.w, max(4, int(crown.h * 0.13)))
+    pygame.draw.rect(surface, white, band)
+    surface.set_clip(previous)
+    back = -1 if facing >= 0 else 1
+    wind = 1.5 if moving else 0.6
+    wave = math.sin(frames * 0.12 * wind) * 3 * s
+    root = (hx + back * int(r * 0.35), crown.y + int(r * 0.1))
+    tip = (hx + back * int(r * 1.15), crown.y + int(r * 0.42) + wave)
+    pygame.draw.polygon(surface, red, [(root[0] - back * int(r * 0.32), root[1] + int(r * 0.08)), (root[0] + back * int(r * 0.2), root[1] - int(r * 0.08)), tip])
+    pygame.draw.circle(surface, white, (int(tip[0]), int(tip[1])), max(4, int(r * 0.22)))
+    for bump in range(5):
+        angle = bump * math.tau / 5 + frames * 0.01
+        pygame.draw.circle(surface, (241, 245, 249), (int(tip[0] + math.cos(angle) * r * 0.13), int(tip[1] + math.sin(angle) * r * 0.13)), max(2, int(r * 0.1)))
+    cuff = pygame.Rect(0, 0, int(r * 2.04), max(6, int(r * 0.3)))
+    cuff.midtop = (hx, cuff_top - 2)
+    pygame.draw.rect(surface, deep, cuff.move(0, 2), border_radius=cuff.h // 2)
+    pygame.draw.rect(surface, red, cuff, border_radius=cuff.h // 2)
+    for rib in range(cuff.x + int(6 * s), cuff.right - int(4 * s), max(5, int(8 * s))):
+        pygame.draw.line(surface, white, (rib, cuff.y + 3), (rib, cuff.bottom - 3), max(1, int(2 * s)))
+    return crown.y + int(r * 0.06)
 
 
 def _knitted_scarf(surface, hx, hy, r, s, frames, facing, moving):
@@ -695,25 +842,6 @@ def draw_map_node(surface, fonts, x, y, number, name, stars, selected, unlocked,
 
 def draw_island(surface, fonts, x, y, color, letter, name, stars, selected, locked, tick):
     draw_map_node(surface, fonts, x, y, letter, name, stars, selected, not locked, tick)
-
-
-def draw_wifi(surface, x=1248, y=28, online: bool = False):
-    color = (52, 211, 153) if online else (248, 113, 113)
-    pygame.draw.circle(surface, INK, (x, y), 20)
-    pygame.draw.circle(surface, (30, 41, 59), (x, y), 17)
-    for radius in (7, 13, 19):
-        pygame.draw.arc(
-            surface,
-            color,
-            pygame.Rect(x - radius, y - radius + 5, radius * 2, radius * 2),
-            0.45,
-            math.pi - 0.45,
-            3,
-        )
-    pygame.draw.circle(surface, color, (x, y + 9), 3)
-    if not online:
-        pygame.draw.line(surface, INK, (x - 12, y - 8), (x + 12, y + 14), 5)
-        pygame.draw.line(surface, color, (x - 11, y - 7), (x + 11, y + 13), 3)
 
 
 def draw_title_card(surface, comfort=False):

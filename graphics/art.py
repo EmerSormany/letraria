@@ -98,21 +98,14 @@ def fallback(surface: pygame.Surface, top=(20, 40, 80), bottom=(90, 60, 140)) ->
     surface.blit(sheet, (0, 0))
 
 
-def draw_papaletras(surface: pygame.Surface, center_x: int, bottom: int, height: int, tick: float, flip: bool = False) -> pygame.Rect | None:
-    """O Doutor Papaletras (PNG recortado), flutuando um pouquinho."""
-    source = load("papaletras")
-    if source is None:
-        return None
-    width = int(source.get_width() * height / source.get_height())
-    sprite = load("papaletras", (width, height))
-    if sprite is None:
-        return None
-    if flip:
-        sprite = pygame.transform.flip(sprite, True, False)
-    bob = int(math.sin(tick * 2.2) * 6)
-    rect = sprite.get_rect(midbottom=(center_x, bottom + bob))
-    surface.blit(sprite, rect)
-    return rect
+def draw_papaletras(surface: pygame.Surface, center_x: float, bottom: float, height: int, tick: float,
+                    flip: bool = False, walk: float | None = None, shadow: bool = False,
+                    sparks: bool = True, fonts=None, **kwargs) -> pygame.Rect | None:
+    """Encaminha para a marionete animada em graphics.papaletras."""
+    from graphics.papaletras import draw_papaletras as _draw
+
+    return _draw(surface, center_x, bottom, height, tick, flip=flip, walk=walk, shadow=shadow,
+                 sparks=sparks, fonts=fonts, **kwargs)
 
 
 class Backdrop:

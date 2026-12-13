@@ -6,7 +6,9 @@ import pygame
 
 from data.worlds import DIFFICULTY_LABEL, WORLD_COUNT, WORLDS
 from graphics.art import Backdrop
-from graphics.look import GOLD, WHITE, round_box, text
+from graphics.look import GOLD, WHITE, draw_button, round_box, text
+
+EXPORT_BUTTON = pygame.Rect(890, 620, 300, 56)
 
 
 class ProgressScene:
@@ -24,7 +26,7 @@ class ProgressScene:
         self.backdrop.update(dt)
         if inp.back:
             self.app.goto("title")
-        elif inp.confirm:
+        elif inp.confirm or (inp.click and EXPORT_BUTTON.collidepoint(inp.mouse)):
             paths = self.app.save.export_summary(self.app.profile["id"])
             self.notice = f"Resumo salvo em {paths['json'].parent}"
             self.app.audio.play_sfx("reward")
@@ -66,6 +68,6 @@ class ProgressScene:
             label = f"{WORLDS[world]['unit'].capitalize()}: {int(100 * correct / total)}%" if total else f"{WORLDS[world]['unit'].capitalize()}: —"
             text(surface, fonts, label, 20, (x, 584), WHITE, None, "topleft")
             x += 220
-        text(surface, fonts, "OK exporta um resumo sem dados pessoais. VOLTAR sai.", 18, (96, 630), (203, 213, 225), None, "topleft")
+        draw_button(surface, fonts, EXPORT_BUTTON, "Exportar resumo", (37, 99, 235), WHITE, True)
         if self.notice:
-            text(surface, fonts, self.notice, 18, (96, 656), (134, 239, 172), None, "topleft")
+            text(surface, fonts, self.notice, 18, (96, 640), (134, 239, 172), None, "topleft")

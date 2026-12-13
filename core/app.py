@@ -21,7 +21,6 @@ from core.audio_engine import AudioEngine
 from core.diagnostics import memory_mb, platform_summary
 from core.input_manager import InputManager, InputState
 from core.lifecycle import force_kill, install_crash_exit
-from core.network import NetworkWatch
 from core.save_manager import SaveManager
 from core.voice import load_story
 from data.worlds import WORLD_COUNT, phase_info, split_phase
@@ -56,7 +55,6 @@ class GameApp:
         self.fonts = FontBook()
         self.audio = AudioEngine()
         self.audio.initialize()
-        self.network = NetworkWatch()
         self.apply_settings()
         self.scenery = Scenery()
         self.input = InputManager()
@@ -73,6 +71,10 @@ class GameApp:
         self.fixed_seed = os.environ.get("LETRARIA_SEED")
         self.platform_info = platform_summary()
         self.welcomed = False
+        self.papaletras_spot: dict[int, int] = {}
+        from graphics.papaletras import PapaletrasPuppet
+
+        self.papa = PapaletrasPuppet()
         self.refresh_palette()
         self.scene_name = ""
         self.scene = None
@@ -190,6 +192,12 @@ class GameApp:
     def ui_line(self, key: str) -> str:
         return self.story.get("ui", {}).get(key, "")
 
+    def welcome_line(self) -> str:
+        """Saudação do Leo conforme a hora do sistema."""
+        from data.speech import leo_greeting
+
+        return leo_greeting()
+
     # ------------------------------------------------------------ comandos globais
     def toggle_fullscreen(self):
         self.settings["fullscreen"] = not self.settings.get("fullscreen", False)
@@ -217,28 +225,41 @@ class GameApp:
             self.toggle_comfort()
 
     # ------------------------------------------------------------ cenas
-    def goto(self, name: str, **kwargs):
+    def goto(self, name: str, keep_voice: bool = False, **kwargs):
         from scenes.boot_scene import BootScene
         from scenes.overworld_scene import MapScene
         from scenes.phases import PhaseScene
         from scenes.progress_scene import ProgressScene
+        from scenes.ranking_scene import RankingScene
         from scenes.results_scene import ResultsScene
         from scenes.settings_scene import SettingsScene
         from scenes.story_scene import PortalCutscene, StoryScene
         from scenes.title_scene import TitleScene
 
-        self.audio.stop_voice()
+        if not keep_voice:
+            self.audio.stop_voice()
         self.scene_name = name
         if name == "boot":
             self.scene = BootScene(self)
         elif name == "title":
             self.scene = TitleScene(self)
+        elif name == "about":
+            from scenes.about_scene import AboutScene
+
+            self.scene = AboutScene(self)
         elif name == "map":
             self.scene = MapScene(self, kwargs.get("world"), kwargs.get("notice", ""))
         elif name == "settings":
             self.scene = SettingsScene(self, kwargs.get("origin", "title"))
         elif name == "progress":
             self.scene = ProgressScene(self)
+        elif name == "ranking":
+            self.scene = RankingScene(
+                self,
+                stars=kwargs.get("stars"),
+                seconds=kwargs.get("seconds"),
+                enter=kwargs.get("enter", True),
+            )
         elif name == "results":
             self.scene = ResultsScene(self)
         elif name == "phase":
@@ -262,7 +283,7 @@ class GameApp:
             self.mark_story("seen_prologue", True)
             (then or (lambda: self.enter_world(1)))()
 
-        self.goto("story", panels=self.story.get("prologue", []), on_done=done, world=1)
+        self.goto("story", panels=self.story.get("prologue", []), on_done=done, world=0)
 
     def begin_adventure(self):
         if not self.story_state().get("seen_prologue"):
@@ -298,9 +319,39 @@ class GameApp:
     def play_ending(self):
         def done():
             self.mark_story("ending_seen", True)
-            self.goto("map", world=WORLD_COUNT, notice=self.ui_line("all_saved"))
+            self.goto("ranking", enter=True)
 
         self.goto("story", panels=self.story.get("ending", []), on_done=done, world=WORLD_COUNT)
+
+    def ensure_profile(self) -> dict:
+        if self.profile is None:
+            latest = self.save.latest_profile()
+            if latest is None:
+                self.new_profile(self.settings.get("difficulty", "facil"))
+            else:
+                self.start_profile(latest)
+        return self.profile
+
+    def cheat_unlock_all(self) -> None:
+        """Desbloqueia todas as fases com 3 estrelas (macete do menu)."""
+        from data.worlds import WORLD_COUNT, all_phase_ids
+
+        self.ensure_profile()
+        pid = self.profile["id"]
+        for phase in all_phase_ids():
+            self.save.complete_phase(pid, phase, 3, 1.0)
+        state = dict(self.profile.get("story") or {})
+        state["seen_prologue"] = True
+        state["cleared"] = list(range(1, WORLD_COUNT + 1))
+        state["arrivals_seen"] = list(range(1, WORLD_COUNT + 1))
+        state["transitions_seen"] = list(range(1, WORLD_COUNT))
+        self.save.save_story(pid, state)
+        self.reload_profile()
+
+    def cheat_show_ending(self) -> None:
+        """Mostra o final completo (macete do menu)."""
+        self.ensure_profile()
+        self.play_ending()
 
     def after_results(self):
         """Depois do resultado: segue no mapa ou abre a cena do próximo mundo."""

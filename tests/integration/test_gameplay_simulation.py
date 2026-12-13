@@ -20,7 +20,8 @@ def test_nova_aventura_escolhe_dificuldade_e_abre_o_prologo(game_driver):
     app.goto("title")
     scene = app.scene
     keys = [key for key, _label in scene.menu.options]
-    scene.menu.index = keys.index("nova")
+    assert "nova" not in keys
+    scene.menu.index = keys.index("jogar")
     game_driver.step(InputState(confirm=True))
     assert scene.choosing is True
     assert scene.level == 0
@@ -42,25 +43,27 @@ def test_jogar_com_perfil_antigo_mantem_o_progresso(game_driver):
     keys = [key for key, _label in scene.menu.options]
     scene.menu.index = keys.index("jogar")
     game_driver.step(InputState(confirm=True))
-    assert scene.choosing is True
+    assert scene.choosing_play is True
+    assert scene.play_index == 0  # Continuar aventura
     game_driver.step(InputState(confirm=True))
-    assert app.scene_name == "story"
     assert app.profile["id"] == old_id
     assert app.save.unlocked(app.profile, 2) is True
+    assert app.scene_name in {"map", "story"}
 
 
-def test_prologo_tem_escolha_do_jogador(game_driver):
+def test_prologo_avanca_sem_escolha(game_driver):
     app = game_driver.app
     app.play_prologue()
     scene = app.scene
-    index = next(i for i, panel in enumerate(scene.panels) if panel.get("choices"))
-    scene._show(index)
+    assert not any(panel.get("choices") for panel in scene.panels)
+    scene._show(0)
     scene.visible = scene.total
-    game_driver.step(InputState(right=True))
+    before = scene.index
+    # Sem confirmação, não avança automaticamente.
+    game_driver.step(frames=20)
+    assert scene.index == before
     game_driver.step(InputState(confirm=True))
-    assert scene.chosen == 1
-    game_driver.step(frames=30)
-    assert scene.index == index + 1
+    assert scene.index == before + 1
 
 
 def test_voltar_pula_a_historia(game_driver):
@@ -143,8 +146,9 @@ def test_mundo_na_meta_abre_transicao_portal_e_proximo_mundo(game_driver):
     assert 2 in app.story_state()["arrivals_seen"]
 
 
-def test_conclusao_do_mundo_final_dispara_encerramento(game_driver):
+def test_conclusao_do_mundo_final_dispara_encerramento_e_ranking(game_driver):
     app = game_driver.app
+    app.save.clear_ranking()
     app.set_difficulty("facil")
     for world in range(1, WORLD_COUNT):
         app.mark_story("cleared", world)
@@ -152,10 +156,38 @@ def test_conclusao_do_mundo_final_dispara_encerramento(game_driver):
     assert app.scene_name == "story"
     assert WORLD_COUNT in app.story_state()["cleared"]
     game_driver.finish_story()
+    assert app.story_state()["ending_seen"] is True
+    assert app.scene_name == "ranking"
+    assert app.scene.mode == "entry"
+    game_driver.step(InputState(chars="leo"), render=True)
+    assert app.scene.mode == "board"
+    assert any(row["initials"] == "LEO" for row in app.save.ranking_board())
+    game_driver.step(InputState(confirm=True))
     assert app.scene_name == "map"
     assert app.scene.world == WORLD_COUNT
-    assert app.story_state()["ending_seen"] is True
     assert app.scene.notice == app.ui_line("all_saved")
+
+
+def test_mapa_nao_anda_para_fase_trancada(game_driver):
+    app = game_driver.app
+    app.goto("map", world=1)
+    scene = app.scene
+    assert scene.index == 0
+    scene._move_to(1)
+    assert scene.index == 0
+    assert scene.notice_time > 0
+
+
+def test_menu_cheats_desbloqueia_e_abre_final(game_driver):
+    app = game_driver.app
+    app.goto("title")
+    game_driver.step(InputState(chars="zerar"))
+    assert app.save.world_unlocked(app.profile, WORLD_COUNT) is True
+    assert app.save.total_stars(app.profile) == WORLD_COUNT * SLOTS * 3
+
+    game_driver.step(InputState(chars="final"))
+    game_driver.step(frames=15)
+    assert app.scene_name == "story"
 
 
 def test_mapa_troca_de_mundo_so_se_aberto(game_driver):
@@ -205,7 +237,7 @@ def test_pausa_comandos_globais_e_retorno_ao_mapa(game_driver):
 
 def test_navegacao_e_desenho_de_todas_as_cenas_principais(game_driver):
     app = game_driver.app
-    for name in ("title", "settings", "progress", "map"):
+    for name in ("title", "about", "settings", "progress", "map", "ranking"):
         app.goto(name)
         assert app.scene_name == name
         game_driver.step(render=True)

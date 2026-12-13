@@ -16,7 +16,6 @@ import pytest
 from config import HEIGHT, WIDTH
 from core.audio_engine import AudioEngine
 from core.input_manager import InputManager, InputState
-from core.network import NetworkWatch
 
 pytestmark = pytest.mark.smoke
 
@@ -29,7 +28,6 @@ CRITICAL_MODULES = (
     "core.diagnostics",
     "core.input_manager",
     "core.lifecycle",
-    "core.network",
     "core.save_manager",
     "core.voice",
     "data.pedagogical_db",
@@ -40,10 +38,13 @@ CRITICAL_MODULES = (
     "graphics.icons",
     "graphics.kit",
     "graphics.look",
+    "graphics.papaletras",
     "graphics.scenery",
+    "scenes.about_scene",
     "scenes.boot_scene",
     "scenes.overworld_scene",
     "scenes.progress_scene",
+    "scenes.ranking_scene",
     "scenes.results_scene",
     "scenes.settings_scene",
     "scenes.story_scene",
@@ -82,7 +83,7 @@ def test_boot_headless_e_renderizacao_das_cenas_principais(make_headless_app):
     app.settings["narration"] = False
     app.audio.narration = False
 
-    for scene_name in ("title", "map", "progress", "settings"):
+    for scene_name in ("title", "about", "map", "progress", "settings", "ranking"):
         app.goto(scene_name)
         assert app.scene_name == scene_name
         app.scene.update(0.05, InputState())
@@ -121,10 +122,3 @@ def test_entrada_funciona_sem_joystick(pygame_headless):
     assert state.device in {"teclado", "mouse", "controle"}
     assert state.confirm is False
     assert "Enter" in manager.control_caption()
-
-
-def test_network_watch_nao_trava_em_modo_headless():
-    watch = NetworkWatch()
-    assert watch.online is False
-    assert watch._thread is None
-    watch.shutdown()

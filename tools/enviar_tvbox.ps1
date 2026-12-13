@@ -23,7 +23,7 @@ Get-ChildItem -Path $Root -Recurse -File -Include *.sh,*.desktop |
 
 $files = @(
     "config.py", "main.py", "requirements.txt", "README.md", "LICENSES.md",
-    "run.sh"
+    "desenvolvedores.md", "run.sh"
 )
 $dirs = @(
     "core", "data", "scenes", "graphics", "ui", "content", "voice",

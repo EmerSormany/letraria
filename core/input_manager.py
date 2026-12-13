@@ -76,6 +76,7 @@ class InputState:
     pointer: tuple[float, float] = (640, 360)
     device: str = "teclado"
     joystick_name: str = ""
+    chars: str = ""
 
 
 class InputManager:
@@ -224,6 +225,9 @@ class InputManager:
                         self.device = "teclado"
             elif event.type == pygame.KEYDOWN:
                 self.device = "teclado"
+                glyph = (getattr(event, "unicode", "") or "").lower()
+                if len(glyph) == 1 and glyph.isalpha():
+                    state.chars += glyph
                 if event.key in CONFIRM_KEYS:
                     state.confirm = True
                 elif event.key in HINT_KEYS:

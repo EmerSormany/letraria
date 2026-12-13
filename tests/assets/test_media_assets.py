@@ -22,6 +22,7 @@ from data.worlds import SLOTS, WORLD_COUNT
 from graphics import art
 from graphics.icons import DRAW, icon_file
 from graphics.kit import Pen
+from scenes.about_scene import ABOUT_FILE, load_about_lines
 
 pytestmark = pytest.mark.assets
 
@@ -31,6 +32,7 @@ def test_cada_palavra_tem_foto_valida_e_carregavel(pygame_headless):
     unreadable = []
     for item in WORDS:
         path = icon_file(item["icon"])
+        assert path.suffix == ".png"
         if not path.exists() or path.stat().st_size <= 0:
             missing.append(item["icon"])
             continue
@@ -53,7 +55,24 @@ def test_icones_vetoriais_de_reserva_desenham_sem_erro(pygame_headless):
 
 
 def test_artes_de_fundos_mapas_titulo_e_vilao_carregam(pygame_headless):
-    required = ["keyart", "papaletras"]
+    required = [
+        "keyart",
+        "logo_letraria",
+        "papaletras",
+        "train_engine",
+        "train_wagon",
+        "papa_idle",
+        "papa_aim",
+        "papa_dance",
+        "papa_gloat",
+        "papa_laugh",
+        "papa_meditate",
+        "papa_nap",
+        "papa_taunt",
+        "papa_yawn",
+        *(f"papa_walk_{i}" for i in range(4)),
+        *(f"papa_fidget_{i}" for i in range(4)),
+    ]
     required.extend(f"map_{world}" for world in range(1, WORLD_COUNT + 1))
     required.extend(
         f"bg_{world}_{slot}"
@@ -64,10 +83,28 @@ def test_artes_de_fundos_mapas_titulo_e_vilao_carregam(pygame_headless):
     missing = [name for name in required if not art.available(name)]
     assert missing == [], f"Artes ausentes em assets/art: {missing}"
 
-    for name in ("keyart", "papaletras", "map_1", "bg_1_1", "bg_5_10"):
+    for name in (
+        "keyart",
+        "logo_letraria",
+        "papaletras",
+        "papa_idle",
+        "papa_walk_0",
+        "train_engine",
+        "train_wagon",
+        "map_1",
+        "bg_1_1",
+        "bg_5_10",
+    ):
         loaded = art.load(name)
         assert loaded is not None, f"Falha ao carregar arte {name}"
         assert loaded.get_width() > 0 and loaded.get_height() > 0
+
+
+def test_desenvolvedores_md_existe_e_carrega():
+    assert ABOUT_FILE.exists(), "Arquivo desenvolvedores.md ausente."
+    rows = load_about_lines()
+    assert any(kind == "h1" for kind, _ in rows)
+    assert any(kind == "body" and "Letraria" in content for kind, content in rows)
 
 
 def test_imagens_referenciadas_na_historia_existem(pygame_headless):

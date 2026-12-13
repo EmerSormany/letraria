@@ -13,6 +13,7 @@ import pygame
 from data import speech as S
 from data.pedagogical_db import WORD_BY_ID
 from data.worlds import WORLDS
+from graphics.art import load
 from graphics.icons import blit_icon
 from graphics.look import (
     GOLD,
@@ -34,6 +35,18 @@ from ui.widgets import CardPicker
 
 FIELD = pygame.Rect(70, 170, 1140, 430)
 TINT = {1: (22, 101, 52), 2: (12, 74, 110), 3: (30, 58, 138), 4: (146, 64, 14), 5: (76, 29, 149)}
+_TRAIN_SPRITES: dict[str, pygame.Surface | None] = {}
+
+
+def _train_sprite(name: str, size: tuple[int, int]) -> pygame.Surface | None:
+    key = f"{name}:{size[0]}x{size[1]}"
+    if key not in _TRAIN_SPRITES:
+        source = load(name)
+        if source is None:
+            _TRAIN_SPRITES[key] = None
+        else:
+            _TRAIN_SPRITES[key] = pygame.transform.smoothscale(source, size)
+    return _TRAIN_SPRITES[key]
 
 
 def fit_size(fonts, label: str, width: int, start: int, minimum: int = 16) -> int:
@@ -294,7 +307,6 @@ def draw_speaker_badge(surface, fonts, card, tick):
     for ring in range(3):
         radius = 80 + ring * 18 + int((tick * 30) % 18)
         pygame.draw.circle(surface, (253, 186, 116), center, radius, 2)
-    text(surface, fonts, "L ouve de novo", 18, (card.centerx, card.bottom - 50), INK, None, "midtop")
 
 
 # =================================================================== 3 — placas e figuras
@@ -305,7 +317,18 @@ class PickMechanic(Mechanic):
         self.cards = self.c["cards"]
         self.picker.set_count(len(self.cards))
         self.walk = 0.0
+        self.walk_from = 640.0
+        self.walk_to = 640.0
+        self.hy = 560.0
+        self.facing = 1
+        self.pending = None
+        self.success_walk = False
         self.revealed = False
+        rects = self._rects()
+        if rects:
+            # começa já perto das cartas
+            self.walk_from = self.walk_to = float(rects[0].centerx)
+            self.hy = float(rects[0].bottom + 36)
 
     def _rects(self):
         count = len(self.cards)
@@ -320,8 +343,23 @@ class PickMechanic(Mechanic):
     def play(self, dt, inp):
         if self.walk:
             self.walk += dt
-            if self.walk > 1.0:
-                self.scene.succeed()
+            duration = 0.9 if self.success_walk else 0.42
+            if self.walk >= duration:
+                self.walk = 0.0
+                self.walk_from = self.walk_to
+                if self.success_walk:
+                    self.scene.succeed()
+                    return
+                if self.pending is not None:
+                    choice = self.pending
+                    self.pending = None
+                    self.revealed = True
+                    if self.cards[choice]["id"] == self.c["answer"]:
+                        self.app.audio.play_sfx("collect")
+                        self.success_walk = True
+                        self.walk = 0.01
+                    else:
+                        self.scene.miss()
             return
         choice = self.picker.update(inp, len(self.cards))
         if choice == "__nav__":
@@ -329,12 +367,14 @@ class PickMechanic(Mechanic):
         elif isinstance(choice, int):
             if self.scene.may_demonstrate():
                 choice = next(index for index, card in enumerate(self.cards) if card["id"] == self.c["answer"])
-            self.revealed = True
-            if self.cards[choice]["id"] == self.c["answer"]:
-                self.walk = 0.01
-                self.app.audio.play_sfx("collect")
-            else:
-                self.scene.miss()
+            rect = self._rects()[choice]
+            self.pending = choice
+            self.success_walk = False
+            self.walk_from = self.walk_to
+            self.walk_to = float(rect.centerx)
+            self.facing = 1 if self.walk_to >= self.walk_from else -1
+            self.hy = float(rect.bottom + 36)
+            self.walk = 0.01
 
     def solve(self):
         self.scene.succeed()
@@ -374,8 +414,11 @@ class PickMechanic(Mechanic):
                 size = fit_size(fonts, card["label"], rect.w - 24, 30 if card.get("icon") or self.c.get("wide") else 64, 18)
                 pos = (rect.centerx, rect.bottom - 26) if card.get("icon") else rect.center
                 text(surface, fonts, card["label"], size, pos, INK, None, "center")
-        x = 120 + min(1.0, self.walk) * 900
-        self.hero(surface, x, 610, 0.95, 1, bool(self.walk))
+        duration = 0.9 if self.success_walk else 0.42
+        progress = min(1.0, self.walk / duration) if self.walk else 0.0
+        eased = progress * progress * (3 - 2 * progress)
+        hx = self.walk_from + (self.walk_to - self.walk_from) * eased if self.walk else self.walk_from
+        self.hero(surface, hx, self.hy, 0.95, self.facing, bool(self.walk))
 
 
 # =================================================================== 4 — traçado
@@ -480,22 +523,33 @@ class TraceMechanic(Mechanic):
             size = self._glyph_size(char, box)
             text(surface, fonts, char, size, box.center, mix(guide, WHITE, 0.4), None, "center")
         for stroke in self.done_strokes:
-            pygame.draw.lines(surface, (22, 163, 74), False, stroke, 12)
+            closed = len(stroke) > 2 and math.hypot(stroke[0][0] - stroke[-1][0], stroke[0][1] - stroke[-1][1]) < 2
+            pygame.draw.lines(surface, (22, 163, 74), closed, stroke, 12)
         points = self.strokes[self.stroke]
         done = points[: self.step + 1]
         if len(done) > 1:
-            pygame.draw.lines(surface, (22, 163, 74), False, done, 12)
+            closed = (
+                self.step >= len(points) - 1
+                and math.hypot(points[0][0] - points[-1][0], points[0][1] - points[-1][1]) < 2
+            )
+            pygame.draw.lines(surface, (22, 163, 74), closed, done if not closed else points, 12)
         show_numbers = self.scene.difficulty != "dificil" or self.step == 0
+        last = len(points) - 1
+        loop = last > 1 and math.hypot(points[0][0] - points[-1][0], points[0][1] - points[-1][1]) < 2
         for index, point in enumerate(points):
+            if loop and index == last:
+                continue  # ponto final = inicial; só conta a conexão de volta
             reached = index <= self.step
-            nxt = index == self.step + 1
+            nxt = index == self.step + 1 or (loop and index == 0 and self.step == last - 1)
             color = GOLD if reached else ((56, 189, 248) if nxt else (148, 163, 184))
             pygame.draw.circle(surface, color, (int(point[0]), int(point[1])), 15 if nxt else 12)
             if show_numbers and not reached:
                 text(surface, fonts, str(index + 1), 16, point, INK, None, "center")
         pygame.draw.circle(surface, (225, 29, 72), (int(self.cursor[0]), int(self.cursor[1])), 13)
         pygame.draw.circle(surface, WHITE, (int(self.cursor[0]), int(self.cursor[1])), 13, 3)
-        text(surface, fonts, f"Traço {self.stroke + 1} de {len(self.strokes)}", 20, (self.board.x + 18, self.board.bottom - 34), INK, None, "topleft")
+        for index in range(len(self.strokes)):
+            dot = (self.board.x + 30 + index * 24, self.board.bottom - 24)
+            pygame.draw.circle(surface, GOLD if index < self.stroke else ((56, 189, 248) if index == self.stroke else (148, 163, 184)), dot, 8)
         self.hero(surface, 1160, 600, 1.0, -1, False)
 
 
@@ -709,6 +763,8 @@ class ForgeMechanic(Mechanic):
 
 # =================================================================== 7 — tambor
 class RhythmMechanic(Mechanic):
+    """Leo pula na cama elástica; cada pulo revela um pedaço da resposta."""
+
     WAIT = 1.5
 
     def __init__(self, scene):
@@ -720,9 +776,11 @@ class RhythmMechanic(Mechanic):
         self.hold = 0.0
         self.demo = 0
         self.demo_time = 0.0
+        self.bounce = 0.0
 
     def play(self, dt, inp):
         self.waves = [age + dt for age in self.waves if age < 0.8]
+        self.bounce = max(0.0, self.bounce - dt)
         if self.hold:
             self.hold -= dt
             if self.hold <= 0:
@@ -732,7 +790,7 @@ class RhythmMechanic(Mechanic):
             self.demo = self.c["answer"]
         if self.demo:
             self.demo_time += dt
-            if self.demo_time > 0.6:
+            if self.demo_time > 0.55:
                 self.demo_time = 0.0
                 self._tap()
                 self.demo -= 1
@@ -749,7 +807,8 @@ class RhythmMechanic(Mechanic):
         self.taps += 1
         self.idle = 0.0
         self.waves.append(0.0)
-        self.app.audio.play_sfx("drum")
+        self.bounce = 0.45
+        self.app.audio.play_sfx("jump")
         pieces = self.c["spoken_pieces"]
         if self.taps <= len(pieces):
             self.app.speak(pieces[self.taps - 1])
@@ -771,30 +830,42 @@ class RhythmMechanic(Mechanic):
         if display and (self.reveal or self.scene.show_answer_hint() or self.world == 5):
             size = fit_size(fonts, display, 860, 40, 20)
             text(surface, fonts, display, size, (800, 130), WHITE, INK, "center")
-        pieces = self.c["pieces"]
-        widths = [max(90, fonts.get(30).size(piece)[0] + 36) for piece in pieces]
-        total = sum(widths) + 14 * (len(pieces) - 1)
-        x = 800 - total // 2
-        for index, (piece, width) in enumerate(zip(pieces, widths)):
-            rect = pygame.Rect(x, 200, width, 84)
-            heard = index < self.taps or self.reveal
-            round_box(surface, rect, GOLD if heard else (30, 41, 59), WHITE, 16, 3)
-            if heard:
+        # Só mostra os pedaços já pulados — sem caixas vazias que entregam a resposta.
+        shown = self.c["pieces"][: self.taps] if not self.reveal else self.c["pieces"]
+        if shown:
+            widths = [max(90, fonts.get(30).size(piece)[0] + 36) for piece in shown]
+            total = sum(widths) + 14 * (len(shown) - 1)
+            x = 800 - total // 2
+            for piece, width in zip(shown, widths):
+                rect = pygame.Rect(x, 200, width, 84)
+                round_box(surface, rect, GOLD, WHITE, 16, 3)
                 text(surface, fonts, piece, fit_size(fonts, piece, width - 12, 34, 16), rect.center, INK, None, "center")
-            x += width + 14
-        drum = pygame.Rect(0, 0, 240, 150)
-        drum.center = (800, 470)
-        round_box(surface, drum, (146, 64, 14), GOLD, 40, 5)
-        pygame.draw.ellipse(surface, (225, 29, 72), drum.inflate(-60, -60))
+                x += width + 14
+        bed = pygame.Rect(0, 0, 320, 90)
+        bed.center = (800, 520)
+        # estrutura da cama elástica
+        pygame.draw.rect(surface, (71, 85, 105), (bed.x + 20, bed.bottom - 8, 18, 70), border_radius=4)
+        pygame.draw.rect(surface, (71, 85, 105), (bed.right - 38, bed.bottom - 8, 18, 70), border_radius=4)
+        pygame.draw.ellipse(surface, (30, 41, 59), bed.move(0, 10))
+        pygame.draw.ellipse(surface, (56, 189, 248), bed)
+        pygame.draw.ellipse(surface, (14, 165, 233), bed.inflate(-36, -28))
+        pygame.draw.ellipse(surface, WHITE, bed, 4)
+        for bolt in range(8):
+            angle = bolt * math.tau / 8
+            bx = bed.centerx + math.cos(angle) * (bed.w * 0.42)
+            by = bed.centery + math.sin(angle) * (bed.h * 0.38)
+            pygame.draw.circle(surface, (250, 204, 21), (int(bx), int(by)), 5)
         for age in self.waves:
-            pygame.draw.circle(surface, GOLD, drum.center, int(30 + age * 140), 3)
-        text(surface, fonts, f"Batidas: {self.taps}", 26, (800, 568), WHITE, INK, "midtop")
-        text(surface, fonts, "Bata e espere um pouquinho para conferir", 18, (800, 606), (226, 232, 240), INK, "midtop")
-        self.hero(surface, 190, 600, 1.1, 1, bool(self.waves))
+            pygame.draw.ellipse(surface, GOLD, bed.inflate(int(age * 80), int(age * 40)), 3)
+        text(surface, fonts, f"Pulos: {self.taps}", 26, (800, 620), WHITE, INK, "midtop")
+        jump = abs(math.sin((0.45 - self.bounce) / 0.45 * math.pi)) * 70 if self.bounce else 0
+        self.hero(surface, bed.centerx, bed.y - 10 - jump, 1.15, 1, bool(self.bounce))
 
 
 # =================================================================== 8 — trem (ordenar)
 class SequenceMechanic(Mechanic):
+    WALK = 0.4
+
     def __init__(self, scene):
         super().__init__(scene)
         self.pool = list(self.c["tiles"])
@@ -803,6 +874,16 @@ class SequenceMechanic(Mechanic):
         self.focus = 0
         self.ride = 0.0
         self.checked = False
+        self.pending = None
+        self.walk = 0.0
+        self.facing = 1
+        rects = self._pool_rects()
+        # Leo começa já perto das letras/sílabas
+        start = rects[0] if rects else pygame.Rect(200, 430, 100, 86)
+        self.hx = float(start.centerx)
+        self.hy = float(start.bottom + 48)
+        self.walk_from = (self.hx, self.hy)
+        self.walk_to = (self.hx, self.hy)
 
     def _wagon_rects(self):
         count = len(self.c["answer"])
@@ -818,11 +899,52 @@ class SequenceMechanic(Mechanic):
         x = (1280 - total) // 2
         return [pygame.Rect(x + index * (width + 14), 430, width, 86) for index in range(count)]
 
+    def _hero_pose(self):
+        if not self.walk:
+            return self.hx, self.hy, False
+        progress = min(1.0, self.walk / self.WALK)
+        eased = progress * progress * (3 - 2 * progress)
+        x = self.walk_from[0] + (self.walk_to[0] - self.walk_from[0]) * eased
+        y = self.walk_from[1] + (self.walk_to[1] - self.walk_from[1]) * eased
+        return x, y, True
+
+    def _go_to(self, x: float, y: float, pick: int | None = None):
+        self.walk_from = self._hero_pose()[:2]
+        self.walk_to = (x, y)
+        self.facing = 1 if x >= self.walk_from[0] else -1
+        self.walk = 0.01
+        self.pending = pick
+
+    def _apply_pick(self, pick: int):
+        self.used[pick] = True
+        self.placed.append(self.pool[pick])
+        self.app.audio.play_sfx("collect")
+        self.app.speak(self.unit_speech(self.pool[pick]))
+        self.hx, self.hy = self.walk_to
+        if len(self.placed) == len(self.c["answer"]):
+            if self.placed == list(self.c["answer"]):
+                self.ride = 0.01
+                self.app.audio.play_sfx("unlock")
+            elif not self.checked:
+                self.checked = True
+                self.scene.miss()
+                self._clear()
+
     def play(self, dt, inp):
         if self.ride:
             self.ride += dt
             if self.ride > 1.2:
                 self.scene.succeed()
+            return
+        if self.walk:
+            self.walk += dt
+            if self.walk >= self.WALK:
+                self.walk = 0.0
+                self.hx, self.hy = self.walk_to
+                if self.pending is not None:
+                    pick = self.pending
+                    self.pending = None
+                    self._apply_pick(pick)
             return
         free = [index for index, used in enumerate(self.used) if not used]
         if free and self.focus not in free:
@@ -853,27 +975,19 @@ class SequenceMechanic(Mechanic):
                 self._clear()
             expected = answer[len(self.placed)]
             pick = next((index for index, tile in enumerate(self.pool) if tile == expected and not self.used[index]), pick)
-        self.used[pick] = True
-        self.placed.append(self.pool[pick])
-        self.app.audio.play_sfx("collect")
-        self.app.speak(self.unit_speech(self.pool[pick]))
-        if len(self.placed) == len(self.c["answer"]):
-            if self.placed == list(self.c["answer"]):
-                self.ride = 0.01
-                self.app.audio.play_sfx("unlock")
-            elif not self.checked:
-                self.checked = True
-                self.scene.miss()
-                self._clear()
+        rect = self._pool_rects()[pick]
+        self._go_to(float(rect.centerx), float(rect.bottom + 48), pick)
 
     def _undo(self):
-        if not self.placed:
+        if self.walk or not self.placed:
             return
         last = self.placed.pop()
         for index in range(len(self.pool) - 1, -1, -1):
             if self.pool[index] == last and self.used[index]:
                 self.used[index] = False
                 self.focus = index
+                rect = self._pool_rects()[index]
+                self._go_to(float(rect.centerx), float(rect.bottom + 48), None)
                 break
         self.checked = False
 
@@ -881,6 +995,13 @@ class SequenceMechanic(Mechanic):
         self.placed = []
         self.used = [False] * len(self.pool)
         self.checked = False
+        self.pending = None
+        self.walk = 0.0
+        rects = self._pool_rects()
+        if rects:
+            self.hx = float(rects[0].centerx)
+            self.hy = float(rects[0].bottom + 48)
+            self.walk_from = self.walk_to = (self.hx, self.hy)
 
     def draw(self, surface):
         fonts = self.app.fonts
@@ -888,25 +1009,22 @@ class SequenceMechanic(Mechanic):
             self.picture_card(surface, self.c["picture"], pygame.Rect(40, 150, 220, 200))
         shift = int(self.ride * 900)
         wagons = self._wagon_rects()
-        engine = pygame.Rect(wagons[-1].right + 14 + shift, 160, 120, 114)
-        round_box(surface, engine, (220, 38, 38), WHITE, 18, 3)
-        pygame.draw.rect(surface, (30, 41, 59), (engine.x + 70, engine.y - 30, 26, 34))
         hint = self.c["answer"] if self.scene.show_answer_hint() else None
+        # trilho
+        pygame.draw.rect(surface, (120, 53, 15), (0, 302, 1280, 14))
+        pygame.draw.rect(surface, (161, 98, 7), (0, 304, 1280, 6))
+        for tie in range(0, 1280, 36):
+            pygame.draw.rect(surface, (92, 64, 40), (tie, 298, 22, 8), border_radius=2)
         for index, rect in enumerate(wagons):
             rect = rect.move(shift, 0)
-            round_box(surface, rect, mix(self.color, INK, 0.3), WHITE, 14, 3)
-            if index < len(self.placed):
-                label = self.placed[index]
-                text(surface, fonts, label, fit_size(fonts, label, rect.w - 14, 40, 16), rect.center, WHITE, INK, "center")
-            elif hint and index == len(self.placed):
-                label = hint[index]
-                text(surface, fonts, label, fit_size(fonts, label, rect.w - 14, 40, 16), rect.center, (148, 163, 184), None, "center")
-            for wheel in (rect.x + 28, rect.right - 28):
-                pygame.draw.circle(surface, INK, (wheel, rect.bottom + 14), 13)
-                pygame.draw.circle(surface, (148, 163, 184), (wheel, rect.bottom + 14), 5)
-        pygame.draw.rect(surface, (120, 53, 15), (0, 302, 1280, 10))
-        if self.ride:
-            self.hero(surface, engine.centerx, engine.y - 10, 0.75, 1, True)
+            _draw_wagon(surface, fonts, rect, self.color,
+                        self.placed[index] if index < len(self.placed) else None,
+                        hint[index] if hint and index == len(self.placed) else None)
+            if index < len(wagons) - 1:
+                nxt = wagons[index + 1].move(shift, 0)
+                pygame.draw.rect(surface, (71, 85, 105), (rect.right - 2, rect.centery - 4, nxt.x - rect.right + 4, 8), border_radius=3)
+        engine = pygame.Rect(wagons[-1].right + 18 + shift, 150, 150, 130)
+        _draw_engine(surface, engine, self.tick)
         expected = hint[len(self.placed)] if hint and len(self.placed) < len(hint) else None
         for index, (rect, tile) in enumerate(zip(self._pool_rects(), self.pool)):
             if self.used[index]:
@@ -915,9 +1033,77 @@ class SequenceMechanic(Mechanic):
             lit = tile == expected and self.scene.show_hint_arrow()
             round_box(surface, rect, (254, 249, 195) if focused else WHITE, GOLD if lit else (self.color if focused else (148, 163, 184)), 14, 5 if focused or lit else 2)
             text(surface, fonts, tile, fit_size(fonts, tile, rect.w - 14, 36, 16), rect.center, INK, None, "center")
-        text(surface, fonts, "Seta para cima ou para baixo desfaz o último", 18, (640, 540), WHITE, INK, "midtop")
-        if not self.ride:
-            self.hero(surface, 140, 640, 0.9, 1, False)
+        if self.ride:
+            self.hero(surface, engine.centerx - 10, engine.y + 20, 0.75, 1, True)
+        else:
+            hx, hy, moving = self._hero_pose()
+            self.hero(surface, hx, hy, 0.9, self.facing, moving)
+
+
+def _draw_wagon(surface, fonts, rect, color, label, ghost=None):
+    sprite = _train_sprite("train_wagon", (rect.w + 18, rect.h + 46))
+    if sprite is not None:
+        surface.blit(sprite, sprite.get_rect(midbottom=(rect.centerx, rect.bottom + 22)))
+        slot = pygame.Rect(0, 0, rect.w - 28, 44)
+        slot.midbottom = (rect.centerx, rect.bottom - 8)
+        pygame.draw.rect(surface, (254, 249, 195), slot, border_radius=10)
+        pygame.draw.rect(surface, WHITE, slot, 2, border_radius=10)
+        if label:
+            text(surface, fonts, label, fit_size(fonts, label, slot.w - 10, 32, 14), slot.center, INK, None, "center")
+        elif ghost:
+            text(surface, fonts, ghost, fit_size(fonts, ghost, slot.w - 10, 32, 14), slot.center, (148, 163, 184), None, "center")
+        return
+    body = rect.inflate(-4, -8)
+    round_box(surface, body.move(0, 4), mix(color, INK, 0.45), None, 16, 0)
+    round_box(surface, body, mix(color, WHITE, 0.18), WHITE, 16, 3)
+    window = pygame.Rect(body.x + 12, body.y + 12, body.w - 24, 28)
+    pygame.draw.rect(surface, (186, 230, 253), window, border_radius=8)
+    pygame.draw.rect(surface, WHITE, window, 2, border_radius=8)
+    if label:
+        text(surface, fonts, label, fit_size(fonts, label, body.w - 16, 36, 16), (body.centerx, body.y + 72), WHITE, INK, "center")
+    elif ghost:
+        text(surface, fonts, ghost, fit_size(fonts, ghost, body.w - 16, 36, 16), (body.centerx, body.y + 72), (148, 163, 184), None, "center")
+    for wheel in (body.x + 28, body.right - 28):
+        pygame.draw.circle(surface, (15, 23, 42), (wheel, body.bottom + 12), 16)
+        pygame.draw.circle(surface, (100, 116, 139), (wheel, body.bottom + 12), 16, 3)
+        pygame.draw.circle(surface, (226, 232, 240), (wheel, body.bottom + 12), 5)
+
+
+def _draw_engine(surface, engine, tick):
+    sprite = _train_sprite("train_engine", (engine.w + 40, engine.h + 36))
+    if sprite is not None:
+        dest = sprite.get_rect(midbottom=(engine.centerx + 8, engine.bottom + 18))
+        surface.blit(sprite, dest)
+        for puff in range(3):
+            age = (tick * 1.4 + puff * 0.35) % 1.0
+            pygame.draw.circle(
+                surface,
+                (226, 232, 240),
+                (dest.x + int(dest.w * 0.28) + int(math.sin(tick + puff) * 6), dest.y + 18 - int(age * 30)),
+                max(4, int(9 * (1 - age * 0.5))),
+            )
+        return
+    boiler = pygame.Rect(engine.x + 10, engine.y + 28, engine.w - 20, engine.h - 40)
+    round_box(surface, boiler.move(0, 4), (127, 29, 29), None, 18, 0)
+    round_box(surface, boiler, (220, 38, 38), WHITE, 18, 3)
+    cab = pygame.Rect(engine.right - 58, engine.y + 8, 50, 70)
+    round_box(surface, cab, (185, 28, 28), WHITE, 12, 3)
+    pygame.draw.rect(surface, (186, 230, 253), cab.inflate(-14, -24).move(0, -6), border_radius=6)
+    chimney = pygame.Rect(engine.x + 28, engine.y - 8, 22, 40)
+    pygame.draw.rect(surface, (30, 41, 59), chimney, border_radius=4)
+    pygame.draw.ellipse(surface, (71, 85, 105), (chimney.x - 4, chimney.y - 8, chimney.w + 8, 16))
+    for puff in range(3):
+        age = (tick * 1.4 + puff * 0.35) % 1.0
+        pygame.draw.circle(surface, (226, 232, 240),
+                           (chimney.centerx + int(math.sin(tick + puff) * 6), chimney.y - int(12 + age * 36)),
+                           max(4, int(10 * (1 - age * 0.5))))
+    nose = pygame.Rect(engine.x - 8, boiler.centery - 16, 28, 32)
+    pygame.draw.ellipse(surface, (250, 204, 21), nose)
+    pygame.draw.ellipse(surface, WHITE, nose, 2)
+    for wheel in (engine.x + 36, engine.x + 78, engine.right - 34):
+        pygame.draw.circle(surface, (15, 23, 42), (wheel, boiler.bottom + 10), 18)
+        pygame.draw.circle(surface, (100, 116, 139), (wheel, boiler.bottom + 10), 18, 3)
+        pygame.draw.circle(surface, GOLD, (wheel, boiler.bottom + 10), 6)
 
 
 MECHANICS = {
