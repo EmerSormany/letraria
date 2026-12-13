@@ -51,10 +51,10 @@ WORLDS = {
         "color": (34, 197, 94),
         "titles": (
             "Cestas da Clareira", "Bolhas do Riacho", "Trilha das Folhas", "Varinha de Galho",
-            "Pontes de Cipó", "Oficina do Tronco", "Tambor da Coruja", "Trenzinho do Bosque",
+            "Pontes de Cipó", "Oficina do Tronco", "Cama Elástica da Coruja", "Trenzinho do Bosque",
             "Feira dos Cogumelos", "Portal da Árvore Antiga",
         ),
-        "labels": ("Cestas", "Bolhas", "Trilha", "Varinha", "Cipós", "Oficina", "Tambor", "Trenzinho", "Feira", "Portal"),
+        "labels": ("Cestas", "Bolhas", "Trilha", "Varinha", "Cipós", "Oficina", "Elástica", "Trenzinho", "Feira", "Portal"),
     },
     2: {
         "name": "Mar das Consoantes",
@@ -65,10 +65,10 @@ WORLDS = {
         "color": (14, 165, 233),
         "titles": (
             "Conchas das Consoantes", "Bolhas do Coral", "Trilha das Algas", "Varinha da Água-Viva",
-            "Pontes de Recife", "Oficina do Polvo", "Tambor da Baleia", "Trem do Cardume",
+            "Pontes de Recife", "Oficina do Polvo", "Cama Elástica da Baleia", "Trem do Cardume",
             "Feira das Pérolas", "Portal do Navio Afundado",
         ),
-        "labels": ("Conchas", "Bolhas", "Algas", "Água-viva", "Recifes", "Polvo", "Baleia", "Cardume", "Pérolas", "Navio"),
+        "labels": ("Conchas", "Bolhas", "Algas", "Água-viva", "Recifes", "Polvo", "Elástica", "Cardume", "Pérolas", "Navio"),
     },
     3: {
         "name": "Montanhas das Sílabas",
@@ -79,10 +79,10 @@ WORLDS = {
         "color": (125, 211, 252),
         "titles": (
             "Trenós das Sílabas", "Bolhas do Lago Gelado", "Trilha de Pegadas", "Varinha de Gelo",
-            "Pontes de Gelo", "Oficina do Iglu", "Tambor do Pinguim", "Trem da Neve",
+            "Pontes de Gelo", "Oficina do Iglu", "Cama Elástica do Pinguim", "Trem da Neve",
             "Feira de Inverno", "Portal da Aurora",
         ),
-        "labels": ("Trenós", "Lago", "Pegadas", "Gelo", "Pontes", "Iglu", "Pinguim", "Trem", "Feira", "Aurora"),
+        "labels": ("Trenós", "Lago", "Pegadas", "Gelo", "Pontes", "Iglu", "Elástica", "Trem", "Feira", "Aurora"),
     },
     4: {
         "name": "Deserto das Palavras",
@@ -93,10 +93,10 @@ WORLDS = {
         "color": (245, 158, 11),
         "titles": (
             "Jarros do Oásis", "Miragens do Deserto", "Trilha das Dunas", "Varinha de Areia",
-            "Pontes do Cânion", "Oficina da Caravana", "Tambor do Camelo", "Trem das Dunas",
+            "Pontes do Cânion", "Oficina da Caravana", "Cama Elástica do Camelo", "Trem das Dunas",
             "Bazar das Palavras", "Portal da Pirâmide",
         ),
-        "labels": ("Oásis", "Miragens", "Dunas", "Areia", "Cânion", "Caravana", "Camelo", "Trem", "Bazar", "Pirâmide"),
+        "labels": ("Oásis", "Miragens", "Dunas", "Areia", "Cânion", "Caravana", "Elástica", "Trem", "Bazar", "Pirâmide"),
     },
     5: {
         "name": "Galáxia das Frases",
@@ -107,10 +107,10 @@ WORLDS = {
         "color": (168, 85, 247),
         "titles": (
             "Cápsulas de Recados", "Planetas Bolha", "Trilha dos Cometas", "Varinha Estelar",
-            "Pontes de Asteroides", "Oficina do Foguete", "Tambor dos Planetas", "Trem Espacial",
+            "Pontes de Asteroides", "Oficina do Foguete", "Cama Elástica dos Planetas", "Trem Espacial",
             "Mercado Lunar", "Portal da Nave do Papaletras",
         ),
-        "labels": ("Cápsulas", "Planetas", "Cometas", "Estrelas", "Asteroides", "Foguete", "Tambor", "Trem", "Mercado", "Nave"),
+        "labels": ("Cápsulas", "Planetas", "Cometas", "Estrelas", "Asteroides", "Foguete", "Elástica", "Trem", "Mercado", "Nave"),
     },
 }
 
@@ -291,7 +291,7 @@ class WorldGenerator:
             if self.rng.random() < 0.6:
                 target = self.fresh(list(VOWELS))
                 first, second = self.rng.choice(S.CARRY_VOWEL)
-                spoken = S.say(first, S.letter(target), second, S.letter(target))
+                spoken = S.say(first, S.letter(target), second)
                 hint = S.say(S.CARRY_VOWEL_HINT, S.letter(target))
                 picture = None
             else:
@@ -313,7 +313,7 @@ class WorldGenerator:
             if self.rng.random() < 0.6:
                 target = self.fresh(list(CONSONANTS))
                 first, second = self.rng.choice(S.CARRY_CONSONANT)
-                spoken = S.say(first, S.letter(target), second, S.letter(target))
+                spoken = S.say(first, S.letter(target), second)
                 hint = S.say(S.CARRY_CONSONANT_HINT, S.letter(target))
                 picture = None
             else:
@@ -338,7 +338,7 @@ class WorldGenerator:
             if self.rng.random() < 0.55:
                 target = self.fresh(CV_SYLLABLES)
                 first, second = self.rng.choice(S.CARRY_SYLLABLE)
-                spoken = S.say(first, S.syllable(target), second, S.syllable(target))
+                spoken = S.say(first, S.syllable(target), second)
                 hint = S.say(S.CARRY_SYLLABLE_HINT, S.syllable(target))
                 picture = None
             else:

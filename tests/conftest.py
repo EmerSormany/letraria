@@ -8,8 +8,6 @@ de simulação) e aplica marcadores automáticos por categoria de diretório.
 from __future__ import annotations
 
 import os
-import socket
-import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -156,7 +154,6 @@ def make_headless_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     yield _factory
 
     for app in created:
-        app.network.shutdown()
         app.audio.shutdown()
 
 
@@ -172,7 +169,6 @@ def shared_headless_app():
     try:
         yield app
     finally:
-        app.network.shutdown()
         app.audio.shutdown()
         if prev_data is None:
             os.environ.pop("LETRARIA_DATA_DIR", None)
@@ -188,36 +184,3 @@ def game_driver(shared_headless_app: GameApp) -> HeadlessDriver:
     shared_headless_app.settings["narration"] = False
     shared_headless_app.audio.narration = False
     return HeadlessDriver(shared_headless_app)
-
-
-@pytest.fixture
-def local_tcp_server():
-    """Servidor TCP loopback efêmero para simular conectividade server/client."""
-    stop_event = threading.Event()
-    accepted: list[tuple[str, int]] = []
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("127.0.0.1", 0))
-    server.listen(8)
-    server.settimeout(0.1)
-    host, port = server.getsockname()
-
-    def _serve() -> None:
-        while not stop_event.is_set():
-            try:
-                conn, addr = server.accept()
-            except TimeoutError:
-                continue
-            except OSError:
-                break
-            accepted.append(addr)
-            conn.close()
-
-    thread = threading.Thread(target=_serve, name="test-tcp-server", daemon=True)
-    thread.start()
-    try:
-        yield {"host": host, "port": port, "accepted": accepted}
-    finally:
-        stop_event.set()
-        server.close()
-        thread.join(timeout=1.0)

@@ -1,7 +1,6 @@
-"""Abertura: um livro se abre, as letras voam e o nome LETRARIA nasce letra a letra.
+"""Abertura moderna: letras orbitam, o nome explode com brilho e o Leo aparece.
 
-Na primeira execução com narração, prepara as vozes do jogo. As falas da
-história vêm primeiro; o resto continua em segundo plano.
+Na primeira execução com narração, prepara as vozes do jogo em segundo plano.
 """
 
 from __future__ import annotations
@@ -20,21 +19,28 @@ from core.voice import (
     priority_lines,
     voice_root,
 )
-from graphics.art import fallback
-from graphics.look import GOLD, INK, WHITE, mix, text
+from graphics.art import Backdrop, load, veil
+from graphics.look import BEIGE, GOLD, INK, WHITE, draw_hero, mix, text
 from scenes.story_scene import out_back, out_cubic
 
-MIN_TIME = 2.6
+MIN_TIME = 3.6
 MAX_WAIT = 45.0
 SKIP_AFTER = 3.0
-NAME = "LETRARIA"
-FLYING = "AEIOUBLMPRSTV"
+GREETING_WAIT = 14.0  # tempo máximo a mais esperando a saudação terminar
+ORBIT = "AEIOUBLM"
+_BOOT_LOGO: pygame.Surface | None = None
 
 
-def voice_needed() -> bool:
-    if os.environ.get("SDL_AUDIODRIVER") == "dummy" or os.environ.get("LETRARIA_OFFLINE") == "1":
-        return False
-    return bool(missing_lines(voice_root()))
+def _boot_logo(width: int) -> pygame.Surface | None:
+    global _BOOT_LOGO
+    source = load("logo_letraria")
+    if source is None:
+        return None
+    height = max(1, int(source.get_height() * width / source.get_width()))
+    key = (width, height)
+    if _BOOT_LOGO is None or _BOOT_LOGO.get_size() != key:
+        _BOOT_LOGO = pygame.transform.smoothscale(source, (width, height))
+    return _BOOT_LOGO
 
 
 class BootScene:
@@ -46,7 +52,9 @@ class BootScene:
         self.done = 0
         self.total = 1
         self.priority_ready = True
+        self.greeted = False
         self._stop = threading.Event()
+        self.backdrop = Backdrop("keyart", darken=0, pan=False)
 
     def on_enter(self):
         self.app.audio.play_music("title")
@@ -75,85 +83,112 @@ class BootScene:
     def update(self, dt, inp):
         self.app.handle_global(inp)
         self.time += dt
+        self.backdrop.update(dt)
+        # Leo aparece e cumprimenta conforme a hora do sistema.
+        if not self.greeted and self.time >= 2.55:
+            self.greeted = True
+            self.app.welcomed = True
+            self.app.speak(self.app.welcome_line(), "leo")
         if self.first_run and self.time > SKIP_AFTER and (inp.confirm or inp.click or inp.back):
             self.skip = True
         ready = self.priority_ready or self.skip or self.time > MAX_WAIT
-        if self.time > MIN_TIME and ready:
-            self.app.goto("title")
+        # Só vai ao menu quando a saudação terminar (evita cortar o áudio).
+        greeting_done = (not self.app.audio.busy) or self.time > MIN_TIME + GREETING_WAIT
+        if self.time > MIN_TIME and ready and greeting_done:
+            self.app.goto("title", keep_voice=True)
 
     def draw(self, surface):
-        fallback(surface, (14, 20, 48), (52, 28, 92))
         t = self.time
         fonts = self.app.fonts
-        cx, cy = WIDTH // 2, 300
-        pop = out_back(min(1.0, t / 0.6))
-        opening = out_cubic((t - 0.6) / 0.7) if t > 0.6 else 0.0
-        if opening > 0:
-            rays = 5 if is_constrained() else 9
-            for ray in range(rays):
-                angle = -math.pi + (ray + 0.5) * math.pi / rays
-                length = 120 + 160 * opening
-                end = (cx + math.cos(angle) * length, cy - 20 + math.sin(angle) * length)
-                pygame.draw.line(surface, mix(GOLD, WHITE, 0.4), (cx, cy - 20), end, 4)
-            pygame.draw.circle(surface, (254, 240, 138), (cx, cy - 20), int(40 + 30 * opening))
-            for index, letter in enumerate(FLYING):
-                phase = (t * 0.35 + index / len(FLYING)) % 1.0
-                angle = -math.pi + (index + 0.5) * math.pi / len(FLYING)
-                dist = 60 + phase * 260 * opening
-                lx = cx + math.cos(angle) * dist
-                ly = cy - 30 + math.sin(angle) * dist * 0.8
-                text(surface, fonts, letter, int(22 + phase * 20), (lx, ly), mix(WHITE, GOLD, phase), None, "center")
-        _book(surface, cx, cy, 120 * pop, opening)
-        start = 0.9
-        for index, letter in enumerate(NAME):
-            appear = t - start - index * 0.07
-            if appear <= 0:
-                continue
-            lift = (1 - out_back(min(1.0, appear / 0.4))) * 30
-            x = cx - (len(NAME) - 1) * 38 + index * 76
-            text(surface, fonts, letter, 84, (x, 470 + lift), WHITE, INK, "center")
-        if t > 1.6:
-            text(surface, fonts, GAME_SUBTITLE.upper(), 30, (cx, 540), (254, 240, 138), None, "center")
+        cx, cy = WIDTH // 2, HEIGHT // 2 - 36
+        self.backdrop.draw(surface)
+        dark = min(210, int(40 + t * 70))
+        surface.blit(veil((8, 12, 28, dark)), (0, 0))
+        if not is_constrained():
+            _dust(surface, t)
+            _rings(surface, cx, cy, t)
+        gather = out_cubic(min(1.0, t / 1.15))
+        burst = out_back(max(0.0, min(1.0, (t - 1.05) / 0.5)))
+        for index, letter in enumerate(ORBIT):
+            angle = t * 1.55 + index * math.tau / len(ORBIT)
+            radius = (190 - gather * 140) * (1.0 - burst * 0.9) + 16
+            lx = cx + math.cos(angle) * radius
+            ly = cy + math.sin(angle) * radius * 0.58
+            tone = mix(WHITE, GOLD, 0.25 + 0.45 * ((math.sin(angle) + 1) * 0.5))
+            size = int(28 + 12 * math.sin(t * 3.2 + index) + burst * 10)
+            if gather > 0.04:
+                text(surface, fonts, letter, size, (lx, ly), tone, INK if size > 34 else None, "center")
+        if t > 0.9:
+            _bloom(surface, cx, cy, int(50 + burst * 210), min(1.0, burst + 0.15))
+        if t > 1.05:
+            pop = out_back(min(1.0, (t - 1.05) / 0.42))
+            logo = _boot_logo(int(780 * (0.88 + 0.12 * pop)))
+            if logo is not None:
+                face = logo if pop >= 0.98 else logo.copy()
+                if pop < 0.98:
+                    face.set_alpha(int(255 * pop))
+                surface.blit(face, face.get_rect(center=(cx, cy - 18 - int((1 - pop) * 40))))
+            else:
+                text(surface, fonts, "LETRARIA", int(98 * (0.72 + 0.28 * pop)),
+                     (cx, cy - 8), WHITE, INK, "center")
+        if t > 1.9 and not is_constrained():
+            shine = ((t - 1.9) * 1.35) % 1.5
+            if shine < 1.0:
+                band = pygame.Rect(int(cx - 420 + shine * 840), cy - 100, 64, 160)
+                glow = pygame.Surface((band.w, band.h), pygame.SRCALPHA)
+                for x in range(band.w):
+                    a = int(90 * (1 - abs(x - band.w / 2) / (band.w / 2)))
+                    pygame.draw.line(glow, (255, 255, 255, a), (x, 0), (x, band.h))
+                surface.blit(glow, band.topleft)
+        if t > 2.05:
+            fade = out_cubic(min(1.0, (t - 2.05) / 0.45))
+            text(surface, fonts, GAME_SUBTITLE, 30, (cx, cy + 118),
+                 mix(BEIGE, WHITE, 1 - fade * 0.15), INK, "center")
+        if t > 2.4:
+            enter = out_back(min(1.0, (t - 2.4) / 0.55))
+            draw_hero(surface, cx, int(HEIGHT + 30 - enter * 210), self.app.tick, scale=1.4,
+                      facing=1, moving=enter < 0.95, world=1)
         if self.first_run:
             bar = pygame.Rect(340, 612, 600, 22)
             pygame.draw.rect(surface, (30, 41, 59), bar, border_radius=11)
             ratio = min(1.0, self.done / max(1, self.total))
             pygame.draw.rect(surface, (16, 185, 129), (bar.x, bar.y, max(16, int(bar.w * ratio)), bar.h), border_radius=11)
             pygame.draw.rect(surface, (254, 243, 199), bar, 2, border_radius=11)
-            text(surface, fonts, f"Preparando as vozes do jogo... {self.done} de {self.total}", 20, (cx, 588), WHITE, None, "center")
-            note = "Isso acontece só na primeira vez."
-            if self.time > SKIP_AFTER:
-                note += "  OK continua (o resto segue sozinho)."
-            text(surface, fonts, note, 16, (cx, 652), (203, 213, 225), None, "center")
-        else:
-            text(surface, fonts, "Um jogo para ouvir, traçar e juntar letras", 18, (cx, HEIGHT - 40), (203, 213, 225), None, "center")
+            text(surface, fonts, f"Preparando as vozes... {self.done} de {self.total}", 20, (cx, 588), WHITE, None, "center")
 
 
-def _book(surface, cx, cy, size, opening):
-    if size < 4:
+def voice_needed() -> bool:
+    if os.environ.get("SDL_AUDIODRIVER") == "dummy" or os.environ.get("LETRARIA_OFFLINE") == "1":
+        return False
+    return bool(missing_lines(voice_root()))
+
+
+def _dust(surface, t):
+    for i in range(28):
+        x = (i * 97 + t * (22 + i % 6)) % WIDTH
+        y = (i * 53 + math.sin(t * 1.2 + i) * 14) % HEIGHT
+        pygame.draw.circle(surface, (255, 255, 255), (int(x), int(y)), 1 + i % 2)
+
+
+def _rings(surface, cx, cy, t):
+    pulse = 0.5 + 0.5 * math.sin(t * 2.2)
+    for ring in range(3):
+        radius = int(70 + ring * 55 + pulse * 18)
+        alpha = max(20, int(70 - ring * 18))
+        sheet = pygame.Surface((radius * 2 + 4, radius * 2 + 4), pygame.SRCALPHA)
+        pygame.draw.circle(sheet, (*GOLD, alpha), (radius + 2, radius + 2), radius, 2)
+        surface.blit(sheet, (cx - radius - 2, cy - radius - 2))
+
+
+def _bloom(surface, cx, cy, radius, strength):
+    if strength <= 0.05:
         return
-    cover = (180, 83, 9)
-    page = (254, 249, 235)
-    spine = (cx, cy + size * 0.5)
-    lift = opening * size * 0.55
-    left = [(spine[0], spine[1]), (cx - size * 1.2, cy + size * 0.35 - lift * 0.3), (cx - size * 1.2, cy - size * 0.55 - lift * 0.3), (cx, cy - size * 0.4)]
-    right = [(spine[0], spine[1]), (cx + size * 1.2, cy + size * 0.35 - lift * 0.3), (cx + size * 1.2, cy - size * 0.55 - lift * 0.3), (cx, cy - size * 0.4)]
-    if opening <= 0.05:
-        closed = pygame.Rect(0, 0, int(size * 1.4), int(size * 1.0))
-        closed.center = (cx, cy)
-        pygame.draw.rect(surface, cover, closed, border_radius=10)
-        pygame.draw.rect(surface, GOLD, closed, 4, border_radius=10)
-        text_rect = closed.inflate(-30, -50)
-        pygame.draw.rect(surface, (254, 240, 138), text_rect, 3, border_radius=6)
+    if is_constrained():
+        pygame.draw.circle(surface, mix(GOLD, WHITE, 0.55), (cx, cy), max(10, int(radius * 0.2 * strength)))
         return
-    shadow = [(x, y + 10) for x, y in left + right[::-1]]
-    pygame.draw.polygon(surface, (8, 12, 24), shadow)
-    pygame.draw.polygon(surface, cover, [(x - 8 if x < cx else x, y + 8) for x, y in left])
-    pygame.draw.polygon(surface, cover, [(x + 8 if x > cx else x, y + 8) for x, y in right])
-    pygame.draw.polygon(surface, page, left)
-    pygame.draw.polygon(surface, page, right)
-    for line in range(4):
-        y = cy - size * 0.3 + line * size * 0.18 - lift * 0.15
-        pygame.draw.line(surface, (203, 213, 225), (cx - size * 1.0, y), (cx - size * 0.15, y + size * 0.06), 3)
-        pygame.draw.line(surface, (203, 213, 225), (cx + size * 0.15, y + size * 0.06), (cx + size * 1.0, y), 3)
-    pygame.draw.line(surface, (148, 163, 184), (cx, cy - size * 0.4), spine, 3)
+    glow = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+    for ring in range(radius, 0, -8):
+        a = int(100 * strength * (ring / radius) ** 2)
+        pygame.draw.circle(glow, (250, 204, 21, a), (radius, radius), ring)
+    surface.blit(glow, (cx - radius, cy - radius))
+    pygame.draw.circle(surface, (254, 240, 138), (cx, cy), max(8, int(20 * strength)))

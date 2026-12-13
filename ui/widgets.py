@@ -35,20 +35,22 @@ class Menu:
 
     def layout(self, bounds: pygame.Rect) -> list[pygame.Rect]:
         rects = []
-        height = min(66, max(46, bounds.h // max(1, len(self.options)) - 8))
+        count = max(1, len(self.options))
+        gap = 10
+        height = min(58, max(44, (bounds.h - gap * (count - 1)) // count))
         y = bounds.y
         for _ in self.options:
             rects.append(pygame.Rect(bounds.x, y, bounds.w, height))
-            y += height + 8
+            y += height + gap
         return rects
 
     def draw(self, surface, fonts, palette, bounds, tick=0.0):
         from graphics.look import draw_button
 
         rects = self.layout(bounds)
-        for index, ((key, label), rect) in enumerate(zip(self.options, rects)):
+        for index, ((_key, label), rect) in enumerate(zip(self.options, rects)):
             selected = index == self.index
-            fill = (16, 185, 129) if selected else (37, 99, 235)
+            fill = (16, 185, 129) if selected else (30, 64, 175)
             draw_button(surface, fonts, rect, label, fill, (255, 255, 255), selected)
         return rects
 

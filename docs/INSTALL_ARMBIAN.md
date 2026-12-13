@@ -43,7 +43,7 @@ exit
 Ainda em `C:\Users\guga_\OneDrive\Documentos\Letraria`:
 
 ```bat
-scp config.py main.py requirements.txt README.md LICENSES.md unboxing@192.168.0.110:~/letraria/
+scp config.py main.py requirements.txt README.md LICENSES.md desenvolvedores.md unboxing@192.168.0.110:~/letraria/
 
 scp -r core data scenes graphics ui content voice assets tests tools docs scripts unboxing@192.168.0.110:~/letraria/
 ```

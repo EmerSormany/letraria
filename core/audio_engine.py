@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pygame
 
-from config import is_constrained
+from config import NARRATOR_PLAYBACK_SPEED, is_constrained
 from core.voice import cache_path, is_cached, speaker, synthesize, voice_root
 from data.speech import segments
 
@@ -21,8 +21,9 @@ log = logging.getLogger("letraria.audio")
 
 SR = 22050
 ROOT = Path(__file__).resolve().parents[1]
-MUSIC_DIRS = (ROOT / "assets" / "music", ROOT / "uppbeat")
-SEGMENT_GAP = 0.32
+MUSIC_DIRS = (ROOT / "assets" / "music",)
+SEGMENT_GAP = 0.01
+SEGMENT_GAP_SHORT = 0.0
 SCENE_MP3 = {
     "title": "aspire",
     "story": "secrets",
@@ -81,6 +82,8 @@ class AudioEngine:
             if pygame.mixer.get_init() is None:
                 raise RuntimeError("mixer indisponível")
             pygame.mixer.set_num_channels(12)
+            # 0 = música, 1 = voz; efeitos ficam nos canais livres.
+            pygame.mixer.set_reserved(2)
             self._build()
             self.available = True
             self._ensure_voice_thread()
@@ -117,6 +120,8 @@ class AudioEngine:
             "pop": self._sound(sweep(1100, 380, 0.09, 0.32)),
             "drum": self._sound(tone(150, 0.13, 0.5, "drum")),
             "fuse": self._sound(sweep(280, 980, 0.32, 0.36)),
+            # macete reconhecido no menu: tinido curto e alegre
+            "cheat": self._sound(_cheat_chime()),
         }
 
     def _sound(self, samples: np.ndarray) -> pygame.mixer.Sound:
@@ -293,6 +298,11 @@ class AudioEngine:
         channel.set_volume(self.sfx_volume)
         channel.play(sound)
 
+    @property
+    def busy(self) -> bool:
+        """Há fala tocando ou esperando na fila."""
+        return self.speaking or not self._queue.empty()
+
     def speak(self, text: str, who: str | None = None) -> None:
         """Fala trecho por trecho, com uma pausa curta entre eles."""
         if self._closed or not self.narration or not text:
@@ -376,10 +386,12 @@ class AudioEngine:
                     if generation != self._generation:
                         break
                     if path.exists() and self.available:
-                        self._play_voice_file(path)
+                        self._play_voice_file(path, who=who)
                         self.voice_ready = True
                     if index < len(parts) - 1:
-                        self._pause(SEGMENT_GAP, generation)
+                        nxt = parts[index + 1]
+                        gap = SEGMENT_GAP_SHORT if len(part) <= 5 or len(nxt) <= 5 else SEGMENT_GAP
+                        self._pause(gap, generation)
             except Exception as exc:  # noqa: BLE001
                 log.info("Narração indisponível: %s", exc)
             finally:
@@ -392,10 +404,15 @@ class AudioEngine:
         while time.monotonic() < end and generation == self._generation and not self._stop.is_set():
             time.sleep(0.02)
 
-    def _play_voice_file(self, path: Path) -> None:
+    def _play_voice_file(self, path: Path, who: str | None = None) -> None:
         volume = max(0.2, min(1.0, self.voice_volume))
+        speed = None
+        if speaker(who) == "narradora":
+            speed = float(NARRATOR_PLAYBACK_SPEED)
+            if speed <= 0:
+                return
         try:
-            sound = pygame.mixer.Sound(str(path))
+            sound = self._trimmed_sound(path, playback_speed=speed)
             channel = pygame.mixer.Channel(1)
             channel.set_volume(volume)
             channel.play(sound)
@@ -412,6 +429,33 @@ class AudioEngine:
             self._wait_music()
         except pygame.error as exc:
             log.info("Não foi possível tocar a voz: %s", exc)
+
+    def _trimmed_sound(self, path: Path, playback_speed: float | None = None):
+        """Corta silêncio; se playback_speed for dado (ex.: 1.2), reamostra só na hora de tocar."""
+        sound = pygame.mixer.Sound(str(path))
+        try:
+            samples = pygame.sndarray.array(sound)
+        except (pygame.error, ValueError, RuntimeError):
+            return sound
+        if samples.size == 0:
+            return sound
+        energy = np.max(np.abs(samples), axis=-1) if samples.ndim > 1 else np.abs(samples)
+        threshold = max(120, int(np.max(energy) * 0.02))
+        active = np.where(energy > threshold)[0]
+        if len(active) < 8:
+            clipped = samples
+        else:
+            pad = max(1, int(0.015 * SR))
+            end = min(len(energy), int(active[-1]) + pad)
+            start = max(0, int(active[0]) - max(1, int(0.008 * SR)))
+            clipped = samples[start:end]
+        if playback_speed is not None:
+            clipped = _resample_playback(clipped, playback_speed)
+        clipped = np.ascontiguousarray(clipped)
+        try:
+            return pygame.sndarray.make_sound(clipped)
+        except (pygame.error, ValueError, RuntimeError):
+            return sound
 
     def _wait_channel(self, channel) -> None:
         while not self._stop.is_set() and self.available:
@@ -498,6 +542,23 @@ class AudioEngine:
             pass
 
 
+def _resample_playback(samples: np.ndarray, speed: float) -> np.ndarray:
+    """1.0 = original; >1 mais rápido; <1 mais lento (sem regenerar o MP3)."""
+    rate = max(0.05, min(4.0, float(speed)))
+    if abs(rate - 1.0) < 0.001:
+        return samples
+    count = samples.shape[0]
+    new_count = max(1, round(count / rate))
+    positions = np.linspace(0, count - 1, new_count)
+    if samples.ndim == 1:
+        return np.interp(positions, np.arange(count), samples).astype(samples.dtype, copy=False)
+    channels = [
+        np.interp(positions, np.arange(count), samples[:, channel])
+        for channel in range(samples.shape[1])
+    ]
+    return np.column_stack(channels).astype(samples.dtype, copy=False)
+
+
 def tone(freq: float, duration: float, volume: float, kind: str = "marimba") -> np.ndarray:
     count = max(1, int(SR * duration))
     t = np.arange(count) / SR
@@ -578,6 +639,15 @@ def sweep(start: float, end: float, duration: float, volume: float) -> np.ndarra
 def arpeggio(freqs: list[float], note: float, volume: float) -> np.ndarray:
     pieces = [tone(freq, note, volume) for freq in freqs]
     return np.concatenate(pieces)
+
+
+def _cheat_chime() -> np.ndarray:
+    """Tinido curto (≈0,4s) para confirmar macete no menu."""
+    sparkle = tone(1174, 0.10, 0.40, "bell")
+    sparkle = np.concatenate([sparkle, tone(1480, 0.12, 0.36, "bell")])
+    sparkle = np.concatenate([sparkle, tone(1760, 0.14, 0.30, "bell")])
+    sparkle = np.concatenate([sparkle, tone(2349, 0.10, 0.18, "bell")])
+    return sparkle * 0.95
 
 
 def _midi(n: int) -> float:

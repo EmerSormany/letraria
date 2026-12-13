@@ -1,7 +1,7 @@
 """Cena de fase: rodadas, dicas por dificuldade, pausa, estrelas e vitória.
 
 A mecânica de cada rodada vem de scenes/phases/mechanics.py, escolhida pelo
-tipo do desafio. Assim a mesma fase serve aos cinco mundos.
+tipo do desafio. Assim a mesma fase serve a todos os mundos.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from graphics.look import (
     WHITE,
     draw_button,
     draw_mouth_widget,
-    draw_wifi,
     glass,
     overlay,
     round_box,
@@ -337,12 +336,7 @@ class PhaseScene:
         bar = pygame.Rect(238, 14, 720, 58)
         pygame.draw.rect(surface, (15, 23, 42), bar, border_radius=18)
         pygame.draw.rect(surface, color, bar, 3, border_radius=18)
-        text(surface, fonts, f"Mundo {self.world} · {self.info['title']}", 22, (256, 20), WHITE, None, "topleft")
-        if self.app.input.device == "controle":
-            guide = "A confirma   LB ouve de novo   B pausa" + ("" if self.difficulty == "dificil" else "   Y dica")
-        else:
-            guide = "Enter confirma   L ouve de novo   Esc pausa" + ("" if self.difficulty == "dificil" else "   H dica")
-        text(surface, fonts, guide, 16, (256, 48), (147, 197, 253), None, "topleft")
+        text(surface, fonts, self.info["title"], 26, (bar.x + 22, bar.centery), WHITE, None, "midleft")
         stars = self.app.save.world_stars(self.app.profile, self.world) if self.app.profile else 0
         box = pygame.Rect(972, 14, 168, 58)
         pygame.draw.rect(surface, (15, 23, 42), box, border_radius=16)
@@ -356,8 +350,6 @@ class PhaseScene:
             else:
                 tone = (71, 85, 105)
             pygame.draw.circle(surface, tone, (box.centerx - (len(self.challenges) - 1) * 11 + step * 22, box.y + 44), 6)
-        online = bool(getattr(self.app, "network", None) and self.app.network.online)
-        draw_wifi(surface, 1248, 40, online)
 
     def _pause(self, surface) -> None:
         surface.blit(overlay(surface.get_size(), (15, 23, 42, 150)), (0, 0))
@@ -378,8 +370,7 @@ class PhaseScene:
             grow = min(1.0, max(0.0, (self.victory_time - index * 0.25) / 0.3))
             color = GOLD if index < stars else (71, 85, 105)
             draw_star(surface, 520 + index * 120, 300, color, int(36 * grow) + 1, int(15 * grow) + 1)
-        text(surface, self.app.fonts, f"{self.correct} acertos em {self.attempts} tentativas", 26, (card.centerx, 370), WHITE, None, "midtop")
-        draw_button(surface, self.app.fonts, pygame.Rect(430, 450, 420, 64), "CONTINUAR", (22, 163, 74), (254, 240, 138), True)
+        draw_button(surface, self.app.fonts, pygame.Rect(430, 420, 420, 64), "CONTINUAR", (22, 163, 74), (254, 240, 138), True)
 
     # ------------------------------------------------------------ autoteste
     def debug_solve(self) -> None:

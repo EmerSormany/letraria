@@ -15,11 +15,11 @@ from graphics.look import (
     WHITE,
     draw_hero,
     draw_map_node,
-    draw_wifi,
     mix,
     round_box,
     text,
 )
+from graphics.papaletras import shared_puppet
 
 NODES = [
     (150, 560), (320, 488), (500, 560), (680, 488), (860, 560),
@@ -43,7 +43,79 @@ def _spline(nodes, steps=12):
     return points
 
 
-PATH = _spline(NODES)
+PATH_STEPS = 12
+PATH = _spline(NODES, PATH_STEPS)
+PAPA_HEIGHT = 158
+PAPA_WALK_HEIGHT = 146
+PAPA_DELAY = 0.45
+PAPA_SECONDS_PER_NODE = 1.55  # passo natural pela trilha
+
+
+def papaletras_stand(slot: int) -> tuple[float, float, bool]:
+    """Onde o Papaletras espera ao lado da fase: do lado oposto ao caminho que o Leo vem."""
+    x, y = NODES[slot - 1]
+    before = NODES[slot - 2][0] if slot > 1 else x - 1
+    side = 1 if before <= x else -1
+    return x + side * 92, y + 40, side < 0
+
+
+def _path_point(position: float) -> tuple[float, float]:
+    index = max(0.0, min(len(PATH) - 1.0, position))
+    low = int(index)
+    high = min(len(PATH) - 1, low + 1)
+    frac = index - low
+    return (PATH[low][0] + (PATH[high][0] - PATH[low][0]) * frac,
+            PATH[low][1] + (PATH[high][1] - PATH[low][1]) * frac)
+
+
+class PapaletrasWalker:
+    """Leva o Papaletras caminhando pela trilha até a próxima fase trancada."""
+
+    def __init__(self, start: int, target: int):
+        self.start = start
+        self.target = target
+        self.time = -PAPA_DELAY
+        self.length = max(1, target - start) * PAPA_SECONDS_PER_NODE
+        self.x, self.y, self.flip = papaletras_stand(start)
+        self.prev_x, self.prev_y = self.x, self.y
+        self.moved = 0.0
+
+    @property
+    def done(self) -> bool:
+        return self.time >= self.length
+
+    def update(self, dt: float) -> float:
+        """Atualiza e devolve quantos pixels andou neste frame (para o ciclo de passo)."""
+        self.prev_x, self.prev_y = self.x, self.y
+        self.time = min(self.length, self.time + dt)
+        self.x, self.y, self.flip, _walk = self.pose()
+        if self.time <= 0:
+            self.moved = 0.0
+            return 0.0
+        dx, dy = self.x - self.prev_x, self.y - self.prev_y
+        self.moved = math.hypot(dx, dy)
+        return self.moved
+
+    def pose(self) -> tuple[float, float, bool, float | None]:
+        if self.time <= 0:
+            x, y, flip = papaletras_stand(self.start)
+            return x, y, flip, None
+        t = max(0.0, min(1.0, self.time / self.length))
+        sx, sy, _ = papaletras_stand(self.start)
+        tx, ty, flip_end = papaletras_stand(self.target)
+        a = (self.start - 1) * PATH_STEPS
+        b = (self.target - 1) * PATH_STEPS
+        px, py = _path_point(a + (b - a) * t)
+        ax, ay = NODES[self.start - 1]
+        bx, by = NODES[self.target - 1]
+        ox = (sx - ax) + ((tx - bx) - (sx - ax)) * t
+        oy = (sy - ay) + ((ty - by) - (sy - ay)) * t
+        ahead = _path_point(a + (b - a) * min(1.0, t + 0.012))
+        heading = ahead[0] - px
+        flip = flip_end if self.done or abs(heading) < 0.5 else heading > 0
+        # walk phase derivado da distância acumulada (preenchido no update do mapa)
+        walk = None if self.done else 0.0
+        return px + ox, py + oy, flip, walk
 
 
 class MapScene:
@@ -55,6 +127,7 @@ class MapScene:
         self.notice_time = 5.0 if notice else 0.0
         self.backdrop = Backdrop(f"map_{self.world}", darken=10)
         self.hero = list(NODES[0])
+        self.papa: PapaletrasWalker | None = None
 
     def on_enter(self):
         self.app.reload_profile()
@@ -70,8 +143,32 @@ class MapScene:
         pending = [slot for slot in unlocked if not self._row(slot).get("completed")]
         self.index = ((pending[0] if pending else (unlocked[-1] if unlocked else 1)) - 1)
         self.hero = [NODES[self.index][0], NODES[self.index][1] - 20]
+        self._place_papaletras()
         if speak:
             self.app.speak(S.say(WORLDS[world]["name"] + ".", S.MAP_PICK))
+
+    def papaletras_slot(self) -> int | None:
+        """A próxima fase trancada; com todas abertas, ele espera na fase 10 até o mundo ser vencido."""
+        if self.app.save.world_cleared(self.app.profile, self.world):
+            return None
+        locked = [slot for slot in range(1, SLOTS + 1) if not self._open(slot)]
+        return locked[0] if locked else SLOTS
+
+    def _place_papaletras(self) -> None:
+        slot = self.papaletras_slot()
+        if slot is None:
+            self.papa = None
+            return
+        before = self.app.papaletras_spot.get(self.world)
+        start = before if before is not None and before < slot else slot
+        self.papa = PapaletrasWalker(start, slot)
+        if start == slot:
+            self.papa.time = self.papa.length
+            puppet = getattr(self.app, "papa", None)
+            if puppet is not None:
+                puppet.set_phase("wait")
+                puppet.force("idle")
+        self.app.papaletras_spot[self.world] = slot
 
     def _pid(self, slot: int) -> int:
         return phase_id(self.world, slot)
@@ -89,6 +186,21 @@ class MapScene:
         self.app.handle_global(inp)
         self.backdrop.update(dt)
         self.notice_time = max(0.0, self.notice_time - dt)
+        walking = False
+        moved = 0.0
+        if self.papa is not None and not self.papa.done:
+            moved = self.papa.update(dt)
+            walking = self.papa.time > 0
+        puppet = getattr(self.app, "papa", None) or shared_puppet()
+        if walking:
+            puppet.set_phase("walk")
+        else:
+            if puppet.phase != "wait":
+                puppet.set_phase("wait")
+        # Mira sempre no Leo (corpo), nunca no nó da fase.
+        leo_aim = (self.hero[0], self.hero[1] - 10)
+        puppet.aim = leo_aim
+        puppet.update(dt, walking=walking, distance_delta=moved)
         if inp.back:
             self.app.goto("title")
             return
@@ -96,13 +208,9 @@ class MapScene:
             self._switch_world(inp.tab or (1 if inp.hint else -1))
             return
         if inp.left or inp.down:
-            self.index = max(0, self.index - 1)
-            self.app.audio.play_sfx("navigate")
-            self._say_phase()
+            self._move_to(self.index - 1)
         elif inp.right or inp.up:
-            self.index = min(SLOTS - 1, self.index + 1)
-            self.app.audio.play_sfx("navigate")
-            self._say_phase()
+            self._move_to(self.index + 1)
         elif inp.click:
             for world, rect in self._tabs():
                 if rect.collidepoint(inp.mouse):
@@ -111,9 +219,7 @@ class MapScene:
             for index, (x, y) in enumerate(NODES):
                 if (inp.mouse[0] - x) ** 2 + (inp.mouse[1] - y) ** 2 < 50 ** 2:
                     if index != self.index:
-                        self.index = index
-                        self.app.audio.play_sfx("navigate")
-                        self._say_phase()
+                        self._move_to(index)
                     else:
                         self._enter()
                     return
@@ -124,6 +230,21 @@ class MapScene:
         target = NODES[self.index]
         self.hero[0] += (target[0] - self.hero[0]) * min(1, dt * 6)
         self.hero[1] += (target[1] - 20 - self.hero[1]) * min(1, dt * 6)
+
+    def _move_to(self, index: int) -> None:
+        """Só deixa o Leo ir até fases abertas; fases trancadas bloqueiam o movimento."""
+        index = max(0, min(SLOTS - 1, index))
+        if index == self.index:
+            return
+        if not self._open(index + 1):
+            self.app.audio.play_sfx("wrong")
+            self.notice = self.app.ui_line("phase_locked")
+            self.notice_time = 2.2
+            self.app.speak(self.notice, "leo")
+            return
+        self.index = index
+        self.app.audio.play_sfx("navigate")
+        self._say_phase()
 
     def _switch_world(self, step: int):
         world = self.world + step
@@ -162,18 +283,32 @@ class MapScene:
         pygame.draw.lines(surface, (40, 24, 10), False, [(x, y + 8) for x, y in PATH], 24)
         pygame.draw.lines(surface, mix(color, INK, 0.35), False, PATH, 18)
         pygame.draw.lines(surface, mix(color, WHITE, 0.55), False, PATH, 6)
-        cleared = self.app.save.world_cleared(self.app.profile, self.world)
-        if not cleared:
-            x, y = NODES[-1]
-            draw_papaletras(surface, x - 150, y + 50, 165, self.app.tick)
         for index, (x, y) in enumerate(NODES):
             slot = index + 1
             row = self._row(slot)
             stars = int(row.get("stars", 0)) if row.get("completed") else 0
             info = phase_info(self._pid(slot))
             draw_map_node(surface, fonts, x, y, slot, info["label"], stars, index == self.index, self._open(slot), self.app.tick)
+        actors = []
+        if self.papa is not None:
+            px, py, flip, walk = self.papa.pose()
+            actors.append((py, "papa", (px, py, flip, walk)))
         moving = abs(self.hero[0] - NODES[self.index][0]) > 8
-        draw_hero(surface, self.hero[0], self.hero[1] - 46, self.app.tick, scale=0.8, facing=1, moving=moving, world=self.world)
+        actors.append((self.hero[1] + 10, "leo", (self.hero[0], self.hero[1] - 46, moving)))
+        for _, kind, payload in sorted(actors, key=lambda actor: actor[0]):
+            if kind == "papa":
+                px, py, flip, walk = payload
+                puppet = getattr(self.app, "papa", None) or shared_puppet()
+                walking = puppet.phase == "walk" and not (self.papa is not None and self.papa.done)
+                height = PAPA_WALK_HEIGHT if walking else PAPA_HEIGHT
+                # Sem `walk=` fixo: o puppet escolhe o frame pela distância / ação.
+                draw_papaletras(
+                    surface, px, py, height, self.app.tick, flip=flip, walk=None, shadow=True,
+                    fonts=fonts, puppet=puppet, aim_at=(self.hero[0], self.hero[1] - 10),
+                )
+            else:
+                hx, hy, is_moving = payload
+                draw_hero(surface, hx, hy, self.app.tick, scale=0.8, facing=1, moving=is_moving, world=self.world)
         self._top_bar(surface)
         self._bottom_bar(surface)
         if self.notice_time and self.notice:
@@ -209,17 +344,13 @@ class MapScene:
         round_box(surface, box, (15, 23, 42), GOLD, 18, 3)
         text(surface, fonts, f"★ {stars} / 30", 26, (box.centerx, box.y + 8), GOLD, None, "midtop")
         text(surface, fonts, f"Meta {goal}", 18, (box.centerx, box.y + 42), WHITE, None, "midtop")
-        online = bool(getattr(self.app, "network", None) and self.app.network.online)
-        draw_wifi(surface, 1248, 28, online)
 
     def _bottom_bar(self, surface):
         fonts = self.app.fonts
         info = phase_info(self._pid(self.index + 1))
         bar = pygame.Rect(16, 640, 790, 64)
         round_box(surface, bar, (15, 23, 42), WORLDS[self.world]["color"], 18, 3)
-        text(surface, fonts, f"Fase {info['slot']} · {info['title']}", 24, (34, 650), WHITE, None, "topleft")
-        guide = "LB/RB trocam de mundo   B volta" if self.app.input.device == "controle" else "Q/E trocam de mundo   Esc volta"
-        text(surface, fonts, guide, 16, (34, 682), (147, 197, 253), None, "topleft")
+        text(surface, fonts, f"Fase {info['slot']} · {info['title']}", 26, (34, bar.centery), WHITE, None, "midleft")
         rect = self._enter_rect()
         open_ = self._open(self.index + 1)
         fill = (22, 163, 74) if open_ else (100, 116, 139)

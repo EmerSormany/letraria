@@ -2,69 +2,52 @@
   "speakers": {
     "narradora": "NARRADORA",
     "leo": "LEO",
-    "papaletras": "DR. PAPALETRAS",
-    "jogador": "VOCÊ"
+    "papaletras": "DR. PAPALETRAS"
   },
   "ui": {
-    "welcome": "Oi! Que bom que você chegou. Os cinco mundos precisam de nós!",
+    "welcome": "Vamos resgatar as letras.",
+    "welcome_morning": "Bom dia! | Vamos resgatar as letras.",
+    "welcome_afternoon": "Boa tarde! | Vamos resgatar as letras.",
+    "welcome_evening": "Boa noite! | Vamos resgatar as letras.",
+    "welcome_late": "Boa madrugada! | Vamos resgatar as letras.",
     "choose_difficulty": "Escolha o jeito de jogar.",
+    "choose_play": "Continuar aventura ou nova aventura?",
     "world_locked": "Esse mundo ainda está trancado. Termine o mundo anterior primeiro.",
     "phase_locked": "Essa fase ainda está trancada. Termine a fase anterior primeiro.",
-    "replay_world": "Quase! Precisamos de mais estrelas para seguir o Doutor Papaletras. Jogue de novo as fases com menos estrelas.",
-    "world_ready": "Muito bem! Você juntou estrelas suficientes. Vamos atrás do Doutor Papaletras!",
-    "all_saved": "Você salvou os cinco mundos! Pode jogar de novo quando quiser."
+    "replay_world": "Quase! Precisamos de mais estrelas. Refaça as fases com menos estrelas.",
+    "world_ready": "Estrelas suficientes! Vamos atrás do Doutor Papaletras!",
+    "all_saved": "Você resgatou todas as letras! Pode jogar de novo quando quiser."
   },
   "prologue": [
     {
       "image": "story_mundos",
       "who": "narradora",
-      "text": "Era uma vez cinco mundos cheios de letras. Na floresta, no mar, nas montanhas, no deserto e lá no espaço, todo mundo adorava ler histórias."
+      "text": "Era uma vez mundos cheios de letras: floresta, mar, montanhas, deserto e espaço."
     },
     {
       "image": "story_papaletras",
       "who": "papaletras",
-      "text": "Ha, ha, ha! Eu sou o Doutor Papaletras! Eu vou comer todas as letras, e ninguém mais vai saber ler!"
+      "text": "Eu sou o Doutor Papaletras! Vou comer todas as letras — ninguém mais vai saber ler!"
     },
     {
       "image": "story_apagao",
       "who": "narradora",
-      "text": "E foi assim que as letras começaram a sumir. Os livros ficaram em branco, as placas ficaram vazias, e os mundos foram ficando apagados."
+      "text": "As letras sumiram. Os livros ficaram em branco e os mundos foram apagando."
     },
     {
       "image": "story_leo",
       "who": "leo",
-      "text": "Oi! Eu sou o Leo. Eu tenho uma lanterna na antena e um coração cheio de coragem. Eu quero devolver as letras para todos os mundos!"
-    },
-    {
-      "image": "story_leo",
-      "who": "leo",
-      "text": "Mas sozinho eu não consigo. Eu preciso de alguém esperto, atento e corajoso. Alguém como você, que está aí do outro lado da tela!"
-    },
-    {
-      "image": "story_leo",
-      "who": "leo",
-      "text": "Você me ajuda a salvar os cinco mundos?"
-    },
-    {
-      "image": "story_leo",
-      "who": "jogador",
-      "text": "O que você responde para o Leo?",
-      "choices": ["Sim, eu ajudo!", "Vamos nessa, Leo!"]
-    },
-    {
-      "image": "story_leo",
-      "who": "leo",
-      "text": "Eba! Com você do meu lado, eu sei que a gente vai conseguir. Você é a pessoa mais importante desta aventura!"
+      "text": "Oi! Eu sou o Leo. Vou resgatar as letras — e preciso da sua ajuda!"
     },
     {
       "image": "map_1",
       "who": "papaletras",
-      "text": "Uma criança e um robozinho? Ha! Eu escondi as vogais na Floresta. Vocês nunca vão achar!"
+      "text": "Escondi as vogais na Floresta. Vocês nunca vão achar!"
     },
     {
       "image": "map_1",
       "who": "leo",
-      "text": "Vamos começar pela Floresta das Vogais. Escute com atenção, olhe com carinho, e quando errar, é só tentar de novo. Vamos lá!"
+      "text": "Mochila pronta. Vamos à Floresta das Vogais!"
     }
   ],
   "arrivals": {
@@ -72,49 +55,29 @@
     "2": [
       {
         "image": "map_2",
-        "who": "narradora",
-        "text": "Leo e você mergulham no Mar das Consoantes. Aqui embaixo d'água, tudo se move devagar, e as bolhas sobem sem parar."
-      },
-      {
-        "image": "map_2",
         "who": "leo",
-        "text": "Glub, glub! Aqui eu nado, então demoro um pouquinho para parar. O Doutor Papaletras afundou as consoantes. Vamos resgatar cada uma!"
+        "text": "Mar das Consoantes! Com a boia, vamos resgatar as consoantes."
       }
     ],
     "3": [
       {
         "image": "map_3",
-        "who": "narradora",
-        "text": "Um vento gelado sopra nas Montanhas das Sílabas. Tudo aqui está coberto de neve e de gelo."
-      },
-      {
-        "image": "map_3",
         "who": "leo",
-        "text": "Brr! Ainda bem que eu trouxe o meu cachecol. Cuidado, que no gelo eu escorrego um pouquinho! As sílabas estão congeladas. Vamos soltar todas!"
+        "text": "Montanhas das Sílabas! Gorro no lugar — cuidado no gelo."
       }
     ],
     "4": [
       {
         "image": "map_4",
-        "who": "narradora",
-        "text": "O sol brilha forte no Deserto das Palavras. As dunas guardam palavras enterradas na areia."
-      },
-      {
-        "image": "map_4",
         "who": "leo",
-        "text": "Que calor! Olha o meu sombrero novo, ele me protege do sol. Vamos desenterrar as palavras e montar tudo de novo!"
+        "text": "Deserto das Palavras! Vamos desenterrar as palavras."
       }
     ],
     "5": [
       {
         "image": "map_5",
-        "who": "narradora",
-        "text": "Lá no alto, na Galáxia das Frases, não existe chão. Tudo flutua entre as estrelas."
-      },
-      {
-        "image": "map_5",
         "who": "leo",
-        "text": "Uau! Com este capacete de astronauta eu posso respirar no espaço. Aqui eu flutuo, então vou com calma. É a última parada do Doutor Papaletras!"
+        "text": "Galáxia das Frases! Última parada do Doutor Papaletras."
       }
     ]
   },
@@ -125,28 +88,12 @@
         {
           "image": "bg_1_10",
           "who": "papaletras",
-          "text": "Não! Vocês trouxeram as vogais de volta para a floresta! Mas eu ainda tenho as consoantes. Fui! Até nunca mais!"
-        },
-        {
-          "image": "bg_1_10",
-          "who": "narradora",
-          "text": "O Doutor Papaletras pulou num redemoinho de letras e fugiu para o Mar das Consoantes."
+          "text": "As vogais voltaram? Ainda tenho as consoantes — vou para o fundo do mar!"
         },
         {
           "image": "bg_1_10",
           "who": "leo",
-          "text": "Ele fugiu! Mas a floresta já está colorida de novo, graças a você. Você me ajuda a capturar o Doutor Papaletras no fundo do mar?"
-        },
-        {
-          "image": "bg_1_10",
-          "who": "jogador",
-          "text": "O que você responde para o Leo?",
-          "choices": ["Vamos atrás dele!", "Ele não vai escapar!"]
-        },
-        {
-          "image": "bg_1_10",
-          "who": "leo",
-          "text": "É isso aí! Segure firme, vamos atravessar o portal!"
+          "text": "Floresta salva! Vamos atrás dele!"
         }
       ]
     },
@@ -156,28 +103,12 @@
         {
           "image": "bg_2_10",
           "who": "papaletras",
-          "text": "De novo vocês dois? As consoantes voltaram a nadar? Grrr! Pois eu vou congelar as sílabas lá nas montanhas!"
-        },
-        {
-          "image": "bg_2_10",
-          "who": "narradora",
-          "text": "Numa bolha gigante, o Doutor Papaletras subiu até a superfície e fugiu para as Montanhas das Sílabas."
+          "text": "As consoantes voltaram? Vou congelar as sílabas nas montanhas!"
         },
         {
           "image": "bg_2_10",
           "who": "leo",
-          "text": "Você foi incrível no fundo do mar! Agora ele quer congelar as sílabas. Você vem comigo para a neve?"
-        },
-        {
-          "image": "bg_2_10",
-          "who": "jogador",
-          "text": "O que você responde para o Leo?",
-          "choices": ["Eu vou com você!", "Vamos pegar ele!"]
-        },
-        {
-          "image": "bg_2_10",
-          "who": "leo",
-          "text": "Então vamos! Eu já vou buscar o meu cachecol!"
+          "text": "Rumo às montanhas!"
         }
       ]
     },
@@ -187,28 +118,12 @@
         {
           "image": "bg_3_10",
           "who": "papaletras",
-          "text": "As sílabas derreteram o gelo? Impossível! Tudo bem, eu vou enterrar as palavras no deserto, onde ninguém vai procurar!"
-        },
-        {
-          "image": "bg_3_10",
-          "who": "narradora",
-          "text": "Escorregando montanha abaixo num trenó, o Doutor Papaletras fugiu para o Deserto das Palavras."
+          "text": "As sílabas voltaram? Vou enterrar as palavras no deserto!"
         },
         {
           "image": "bg_3_10",
           "who": "leo",
-          "text": "Você juntou todas as sílabas! Agora falta pouco. Você me ajuda a encontrar as palavras no deserto?"
-        },
-        {
-          "image": "bg_3_10",
-          "who": "jogador",
-          "text": "O que você responde para o Leo?",
-          "choices": ["Claro que ajudo!", "Rumo ao deserto!"]
-        },
-        {
-          "image": "bg_3_10",
-          "who": "leo",
-          "text": "Oba! Lá faz muito sol. Ainda bem que eu tenho um sombrero!"
+          "text": "Para o deserto!"
         }
       ]
     },
@@ -218,28 +133,12 @@
         {
           "image": "bg_4_10",
           "who": "papaletras",
-          "text": "Vocês desenterraram todas as palavras? Hunf! Pois eu vou espalhar as frases pelas estrelas. Quero ver vocês me pegarem no espaço!"
-        },
-        {
-          "image": "bg_4_10",
-          "who": "narradora",
-          "text": "Num foguete barulhento, o Doutor Papaletras decolou para a Galáxia das Frases."
+          "text": "As palavras voltaram? Vou espalhar as frases pelas estrelas!"
         },
         {
           "image": "bg_4_10",
           "who": "leo",
-          "text": "Ele foi para o espaço! Esse é o último mundo. Você é a minha dupla favorita. Vamos juntos até as estrelas?"
-        },
-        {
-          "image": "bg_4_10",
-          "who": "jogador",
-          "text": "O que você responde para o Leo?",
-          "choices": ["Até as estrelas!", "Vamos acabar com isso!"]
-        },
-        {
-          "image": "bg_4_10",
-          "who": "leo",
-          "text": "Capacete no lugar! Contagem regressiva: três, dois, um, já!"
+          "text": "Último mundo — para o espaço!"
         }
       ]
     }
@@ -248,37 +147,37 @@
     {
       "image": "bg_5_10",
       "who": "papaletras",
-      "text": "Não pode ser! Todas as frases voltaram para o seu lugar. Vocês me pegaram!"
+      "text": "Vocês me pegaram! Todas as letras, sílabas, palavras e frases voltaram!"
     },
     {
       "image": "bg_5_10",
       "who": "leo",
-      "text": "Doutor Papaletras, por que você queria comer todas as letras?"
+      "text": "Porque você queria acabar com elas?"
     },
     {
       "image": "bg_5_10",
       "who": "papaletras",
-      "text": "Porque eu nunca aprendi a ler. Eu achei que, se ninguém soubesse ler, eu não ia me sentir sozinho."
+      "text": "Porque eu nunca aprendi a ler. Achei que, se ninguém lesse, eu não me sentiria sozinho."
     },
     {
       "image": "story_final",
       "who": "leo",
-      "text": "Ler é muito melhor junto! A gente pode te ensinar, do mesmo jeito que você aprendeu com a gente nesta aventura."
+      "text": "Não precisa ter vergonha disso! Ler é melhor junto! A gente te ensina."
     },
     {
       "image": "story_final",
       "who": "papaletras",
-      "text": "Vocês fariam isso por mim? Então eu prometo devolver todas as letras e nunca mais apagar nenhuma história!"
+      "text": "Prometo devolver todas as letras e nunca mais apagar nenhuma história!"
     },
     {
       "image": "story_final",
       "who": "narradora",
-      "text": "E assim, os cinco mundos ficaram cheios de letras outra vez. E o Doutor Papaletras virou o leitor mais animado da galáxia."
+      "text": "Os mundos ficaram cheios de letras outra vez. E o Doutor Papaletras virou um grande leitor!"
     },
     {
       "image": "story_final",
       "who": "leo",
-      "text": "Obrigado, de coração! Você salvou os cinco mundos. Agora você é um grande leitor, e eu sou o seu maior fã!"
+      "text": "Obrigado! Você evitou que a leitura fosse extinta!"
     }
   ]
 }

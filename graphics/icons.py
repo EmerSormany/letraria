@@ -1,4 +1,4 @@
-"""Figuras de cada palavra. A foto pintada vale; o desenho em código fica de reserva."""
+"""Figuras de cada palavra. A pintura com fundo transparente vale; o desenho em código fica de reserva."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def _slug(key: str) -> str:
 
 
 def icon_file(key: str) -> Path:
-    return _ART / f"{_slug(key)}.jpg"
+    return _ART / f"{_slug(key)}.png"
 
 
 def blit_icon(surface: pygame.Surface, key: str, rect) -> None:
@@ -56,7 +56,7 @@ def blit_icon(surface: pygame.Surface, key: str, rect) -> None:
         if path.exists():
             photo = pygame.image.load(str(path))
             if pygame.display.get_surface() is not None:
-                photo = photo.convert()
+                photo = photo.convert_alpha()
             tile = pygame.transform.smoothscale(photo, (bucket, bucket))
         else:
             tile = pygame.Surface((bucket, bucket), pygame.SRCALPHA)

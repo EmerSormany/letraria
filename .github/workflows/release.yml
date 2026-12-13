@@ -79,7 +79,7 @@ jobs:
           rm -rf dist
           mkdir -p "${STAGE}"
 
-          cp main.py config.py requirements.txt pyproject.toml README.md LICENSES.md "${STAGE}/"
+          cp main.py config.py requirements.txt pyproject.toml README.md LICENSES.md desenvolvedores.md "${STAGE}/"
           cp -r core data graphics scenes ui scripts tools assets content voice "${STAGE}/"
 
           # Remove caches de bytecode eventualmente presentes

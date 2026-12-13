@@ -16,7 +16,15 @@ from core.adaptive_engine import normalize_difficulty
 from data.worlds import SLOTS, STAR_GOAL, WORLD_COUNT, split_phase
 from data.worlds import phase_id as make_phase_id
 
-STORY_DEFAULT = {"seen_prologue": False, "cleared": [], "transitions_seen": [], "arrivals_seen": [], "ending_seen": False}
+STORY_DEFAULT = {
+    "seen_prologue": False,
+    "cleared": [],
+    "transitions_seen": [],
+    "arrivals_seen": [],
+    "ending_seen": False,
+    "adventure_started_at": None,
+}
+RANKING_LIMIT = 10
 
 
 def user_data_dir() -> Path:
@@ -124,6 +132,13 @@ class SaveManager:
                 profile_id INTEGER PRIMARY KEY,
                 payload TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS ranking (
+                id INTEGER PRIMARY KEY,
+                initials TEXT NOT NULL,
+                stars INTEGER NOT NULL,
+                seconds INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -182,6 +197,7 @@ class SaveManager:
             )
             profile_id = int(cursor.lastrowid)
         self._write_settings(profile_id, self.global_settings())
+        self.save_story(profile_id, {**STORY_DEFAULT, "adventure_started_at": now})
         return self.profile(profile_id)
 
     def ensure_demo(self) -> dict:
@@ -219,6 +235,7 @@ class SaveManager:
         return {
             "id": int(row["id"]),
             "nickname": row["nickname"],
+            "created_at": row["created_at"],
             "is_demo": bool(row["is_demo"]),
             "settings": self._read_settings(profile_id),
             "phases": completed,
@@ -328,14 +345,66 @@ class SaveManager:
         self.touch(profile_id)
 
     def reset_profile(self, profile_id: int) -> dict:
+        now = _now()
         with self._session() as conn:
             conn.execute("DELETE FROM phases WHERE profile_id = ?", (profile_id,))
             conn.execute("DELETE FROM skills WHERE profile_id = ?", (profile_id,))
             conn.execute("DELETE FROM events WHERE profile_id = ?", (profile_id,))
             conn.execute("DELETE FROM adaptive WHERE profile_id = ?", (profile_id,))
             conn.execute("DELETE FROM story WHERE profile_id = ?", (profile_id,))
-            conn.execute("UPDATE profiles SET updated_at = ? WHERE id = ?", (_now(), profile_id))
+            conn.execute("UPDATE profiles SET updated_at = ? WHERE id = ?", (now, profile_id))
+        self.save_story(profile_id, {**STORY_DEFAULT, "adventure_started_at": now})
         return self.profile(profile_id)
+
+    @staticmethod
+    def total_stars(profile: dict) -> int:
+        return sum(int(row.get("stars", 0)) for row in profile.get("phases", {}).values())
+
+    @staticmethod
+    def adventure_seconds(profile: dict) -> int:
+        started = (profile.get("story") or {}).get("adventure_started_at") or profile.get("created_at")
+        if not started:
+            return 0
+        try:
+            begun = time.strptime(str(started)[:19], "%Y-%m-%dT%H:%M:%S")
+            return max(0, int(time.time() - time.mktime(begun)))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    def add_ranking(self, initials: str, stars: int, seconds: int) -> int:
+        tag = "".join(ch for ch in str(initials).upper() if ch.isalpha())[:3].ljust(3, "A")
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO ranking (initials, stars, seconds, created_at) VALUES (?, ?, ?, ?)",
+                (tag, int(stars), max(0, int(seconds)), _now()),
+            )
+            return int(cursor.lastrowid)
+
+    def ranking_board(self, limit: int = RANKING_LIMIT) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, initials, stars, seconds, created_at
+                FROM ranking
+                ORDER BY stars DESC, seconds ASC, id ASC
+                LIMIT ?
+                """,
+                (int(limit),),
+            ).fetchall()
+        return [
+            {
+                "id": int(row["id"]),
+                "initials": row["initials"],
+                "stars": int(row["stars"]),
+                "seconds": int(row["seconds"]),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def clear_ranking(self) -> None:
+        with self._session() as conn:
+            conn.execute("DELETE FROM ranking")
 
     # ----- mundos
     @staticmethod

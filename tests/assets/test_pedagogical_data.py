@@ -46,6 +46,9 @@ def test_tracos_das_letras_e_ponto_final_sao_validos():
             for x, y in stroke:
                 assert 0 <= x <= 100 and 0 <= y <= 100, f"Ponto fora da grade em {letter}: {(x, y)}"
 
+    # O precisa fechar o ciclo até o primeiro ponto.
+    oval = LETTER_PATHS["O"][0]
+    assert oval[0] == oval[-1]
     assert DOT_PATH and len(DOT_PATH[0]) >= 2
 
 
@@ -98,15 +101,22 @@ def test_story_json_completo_e_estruturado():
     assert story, "story.json vazio ou inválido"
     assert len(story["prologue"]) >= 6
     speakers = {panel.get("who") for panel in story["prologue"]}
-    assert {"leo", "papaletras", "jogador"} <= speakers
-    assert any(panel.get("choices") for panel in story["prologue"])
+    assert {"leo", "papaletras"} <= speakers
+    assert not any(panel.get("choices") for panel in story["prologue"])
+    assert not any(panel.get("who") == "jogador" for panel in story["prologue"])
     assert sorted(story["transitions"]) == ["1", "2", "3", "4"]
     for data in story["transitions"].values():
         assert any(panel.get("who") == "leo" for panel in data["panels"])
+        assert not any(panel.get("choices") for panel in data["panels"])
     assert story["ending"]
     assert set(story["ui"]) >= {
         "welcome",
+        "welcome_morning",
+        "welcome_afternoon",
+        "welcome_evening",
+        "welcome_late",
         "choose_difficulty",
+        "choose_play",
         "world_locked",
         "phase_locked",
         "replay_world",

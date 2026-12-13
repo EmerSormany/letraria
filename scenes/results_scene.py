@@ -70,22 +70,19 @@ class ResultsScene:
         world = self.phase["world"]
         card = pygame.Rect(280, 60, 720, 620)
         round_box(surface, card, (15, 23, 42), WORLDS[world]["color"], 28, 5)
-        text(surface, fonts, f"MUNDO {world} · FASE {self.phase['slot']}", 20, (card.centerx, 84), (254, 240, 138), None, "midtop")
-        text(surface, fonts, self.phase["title"], 38, (card.centerx, 112), WHITE, None, "midtop")
+        text(surface, fonts, self.phase["title"], 40, (card.centerx, 100), WHITE, None, "midtop")
         for index in range(3):
             color = GOLD if index < result["stars"] else (71, 85, 105)
-            draw_star(surface, 530 + index * 110, 220, color, 36, 15)
-        text(surface, fonts, f"{result['correct']} acertos em {result['attempts']} tentativas", 26, (card.centerx, 280), WHITE, None, "midtop")
+            draw_star(surface, 530 + index * 110, 230, color, 40, 17)
         stars = self.app.save.world_stars(self.app.profile, world)
         goal = self.app.save.star_goal(self.app.profile)
-        bar = pygame.Rect(380, 340, 520, 26)
+        bar = pygame.Rect(380, 330, 520, 26)
         pygame.draw.rect(surface, (30, 41, 59), bar, border_radius=13)
         pygame.draw.rect(surface, GOLD, (bar.x, bar.y, int(bar.w * min(1.0, stars / 30)), bar.h), border_radius=13)
         mark = bar.x + int(bar.w * goal / 30)
         pygame.draw.line(surface, WHITE, (mark, bar.y - 6), (mark, bar.bottom + 6), 3)
         pygame.draw.rect(surface, WHITE, bar, 2, border_radius=13)
-        text(surface, fonts, f"★ {stars} de 30 no mundo · meta {goal}", 22, (card.centerx, 378), (254, 240, 138), None, "midtop")
-        text(surface, fonts, "Cada tentativa ajuda a aprender.", 20, (card.centerx, 420), (134, 239, 172), None, "midtop")
+        text(surface, fonts, f"★ {stars} / 30", 26, (card.centerx, 372), (254, 240, 138), None, "midtop")
         labels = ["Continuar", "Jogar de novo"]
         fills = [(22, 163, 74), (37, 99, 235)]
         for index, (rect, label) in enumerate(zip(self._buttons(), labels)):
